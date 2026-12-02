@@ -2,4 +2,5 @@ films/*/out/
 films/*/stills/
 film/out/
 film/stills/
+.env
 .DS_Store

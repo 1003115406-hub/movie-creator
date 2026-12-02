@@ -5,6 +5,14 @@ ROOT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 LIB="${LEMO_OPUSCAR_HOME:-$HOME/lemo-opuscar}"
 WORKERS="${WORKERS:-1}"
 
+# Load local .env if present (kept out of git)
+if [ -f "$ROOT_DIR/.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$ROOT_DIR/.env"
+  set +a
+fi
+
 # Pick film name from argument, or default to the most recently modified film under films/
 FILM_NAME="${1:-}"
 if [ -z "$FILM_NAME" ]; then
