@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>איך פועלת עקיצת דבורה - Lemo-Opuscar</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #0a0f1a;
+    }
+    canvas {
+      display: block;
+      width: 1920px;
+      height: 1080px;
+    }
+  </style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+import {
+  clamp, lerp, seg, eo, spring, mulberry, env, track
+} from '/core/lib.js';
+
+const W = 1920, H = 1080;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+window.DUR = 36;
+
+const camTrack = track([
+  [0.0,  [520, 480, 1.00]],
+  [6.8,  [520, 480, 1.00]],
+  [8.2,  [520, 560, 1.32]], // Zoom into microscopic skin layers & barbed stinger
+  [29.5, [520, 560, 1.32]],
+  [31.0, [520, 500, 1.08]], // Pull back slightly for scraper removal
+  [36.0, [520, 500, 1.08]],
+]);
+
+const ACTS = [
+  { id: 'a1', t0: 0.3,  t1: 7.0,  title: 'איך פועלת עקיצת דבורה?',       sub: 'מבט מיקרוסקופי על העוקץ, הארס ותגובת הגוף',        col: '#facc15' },
+  { id: 'a2', t0: 7.0,  t1: 15.0, title: '1. העוקץ המשונן ננעץ בעור',     sub: 'זיזים זעירים נאחזים ברקמה ומונעים מהעוקץ לצאת',     col: '#fb923c' },
+  { id: 'a3', t0: 15.0, t1: 23.0, title: '2. שק הארס ממשיך לפעום',        sub: 'הדבורה עפה, אבל השריר מזריק מליטין ואנזימים',       col: '#4ade80' },
+  { id: 'a4', t0: 23.0, t1: 30.0, title: '3. תגובת ההיסטמין והנפיחות',    sub: 'כלי הדם מתרחבים — הגוף מגיב באודם, חום וכאב',       col: '#f43f5e' },
+  { id: 'a5', t0: 30.0, t1: 36.0, title: '4. איך מוציאים נכון?',          sub: 'גירוד עדין הצידה — בלי ללחוץ על שק הארס!',        col: '#38bdf8' },
+];
+
+const rand = mulberry(88);
+const RBC = Array.from({ length: 18 }, (_, i) => ({
+  u: i / 18,
+  yOff: (rand() - 0.5) * 28,
+}));
+const HISTAMINE = Array.from({ length: 28 }, () => ({
+  ang: rand() * Math.PI * 2,
+  spd: 0.4 + rand() * 0.8,
+  r: 4 + rand() * 4,
+}));
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawBee(x, y, t, angle = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  // Fluttering translucent wings
+  const wingFlap = Math.sin(t * 52) * 0.35;
+  ctx.save();
+  ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(-18, -42 + wingFlap * 18, 42, 18, -0.45 + wingFlap, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(12, -36 - wingFlap * 14, 34, 15, -0.25 - wingFlap, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Abdomen (yellow with black stripes)
+  ctx.fillStyle = '#facc15';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.ellipse(-34, 0, 54, 34, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  for (const sx of [-52, -32, -12]) {
+    ctx.fillRect(sx - 5, -28, 10, 56);
+  }
+
+  // Thorax
+  ctx.fillStyle = '#78350f';
+  ctx.beginPath();
+  ctx.arc(24, 0, 26, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Head
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(56, 2, 19, 0, Math.PI * 2);
+  ctx.fill();
+  // Eye
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(62, -4, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawStingerAndSac(x, y, depth, sacPulse, removeProgress) {
+  ctx.save();
+  const flickX = removeProgress * 220;
+  const flickY = -removeProgress * 140;
+  ctx.translate(x + flickX, y + depth + flickY);
+  ctx.rotate(removeProgress * 0.65);
+
+  // Venom Sac (pulsing)
+  const sc = 1 + sacPulse * 0.14;
+  ctx.save();
+  ctx.scale(sc, sc);
+  ctx.fillStyle = '#84cc16';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.ellipse(0, -24, 24, 30, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Barbed Stinger Shaft
+  ctx.fillStyle = '#e2e8f0';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-8, 0);
+  ctx.lineTo(8, 0);
+  ctx.lineTo(0, 125);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Backward-facing barbs
+  for (const by of [48, 72, 96]) {
+    ctx.beginPath();
+    ctx.moveTo(-5, by); ctx.lineTo(-14, by - 9); ctx.lineTo(-3, by - 12);
+    ctx.moveTo(5, by);  ctx.lineTo(14, by - 9);  ctx.lineTo(3, by - 12);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+window.TEXTS = function activeTexts(t) {
+  const list = [];
+  for (const a of ACTS) {
+    if (t >= a.t0 + 0.2 && t <= a.t1 - 0.2) {
+      list.push({ id: `${a.id}-t`, text: a.title, x0: 1030, y0: 140, x1: 1840, y1: 230 });
+      list.push({ id: `${a.id}-s`, text: a.sub,   x0: 1030, y0: 245, x1: 1840, y1: 340 });
+    }
+  }
+  return list;
+};
+
+window.render = function render(t) {
+  // 1. Background
+  const bg = ctx.createRadialGradient(520, 480, 60, 700, 540, 1300);
+  bg.addColorStop(0, '#172033');
+  bg.addColorStop(1, '#05080f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 2. Left Microscopic Viewport
+  const [camX, camY, camZ] = camTrack(t);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(40, 40, 950, 1000);
+  ctx.clip();
+
+  ctx.translate(515, 540);
+  ctx.scale(camZ, camZ);
+  ctx.translate(-camX, -camY);
+
+  // Swelling bump height (grows in Act 4: 23s - 30s)
+  const swell = t < 23.0 ? 0 : t < 30.0 ? eo(seg(t, 23.0, 29.0)) : lerp(1, 0.4, eo(seg(t, 30.0, 35.0)));
+  const bumpH = swell * 46;
+
+  // Skin Layers (Epidermis y=460..530, Dermis y=530..760, Subcutis y=760..950)
+  // Dermis
+  ctx.fillStyle = `rgb(${Math.round(lerp(244, 239, swell))}, ${Math.round(lerp(168, 105, swell))}, ${Math.round(lerp(150, 105, swell))})`;
+  ctx.fillRect(60, 515, 920, 260);
+
+  // Subcutis
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(60, 775, 920, 160);
+
+  // Epidermis with animated swelling curve around x=520
+  ctx.fillStyle = '#f6c79e';
+  ctx.strokeStyle = '#9a3412';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(60, 520);
+  ctx.lineTo(60, 460);
+  for (let x = 60; x <= 980; x += 16) {
+    const dist = (x - 520) / 140;
+    const dome = Math.exp(-dist * dist) * bumpH;
+    ctx.lineTo(x, 460 - dome);
+  }
+  ctx.lineTo(980, 520);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Blood Vessel in Dermis (dilates in Act 4!)
+  const vesselR = lerp(22, 42, swell);
+  ctx.fillStyle = '#991b1b';
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 3;
+  ctx.fillRect(60, 700 - vesselR, 920, vesselR * 2);
+  ctx.beginPath();
+  ctx.moveTo(60, 700 - vesselR); ctx.lineTo(980, 700 - vesselR);
+  ctx.moveTo(60, 700 + vesselR); ctx.lineTo(980, 700 + vesselR);
+  ctx.stroke();
+
+  // Flowing Red Blood Cells
+  for (const c of RBC) {
+    const cx = 60 + ((c.u + t * 0.25) % 1) * 920;
+    const cy = 700 + c.yOff * (1 + swell * 0.5);
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 14, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Mast Cells in Dermis (release Histamine at 23.0s+)
+  for (const mx of [360, 680]) {
+    ctx.fillStyle = '#a855f7';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(mx, 600, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (t >= 23.0 && t < 32.0) {
+      const p = ((t - 23.0) % 3.5) / 3.5;
+      for (const h of HISTAMINE) {
+        const hx = mx + Math.cos(h.ang) * (p * 110 * h.spd);
+        const hy = 600 + Math.sin(h.ang) * (p * 110 * h.spd);
+        ctx.fillStyle = `rgba(244, 63, 94, ${(1 - p).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(hx, hy, h.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Stinger & Venom Sac (enters at 7.2s, removed at 31.5s+)
+  if (t >= 7.0) {
+    const depth = eo(seg(t, 7.0, 8.2)) * 100 - bumpH;
+    const sacPulse = (t >= 15.0 && t < 29.0) ? 0.5 + 0.5 * Math.sin(t * 7.5) : 0;
+    const removeP = t >= 31.5 ? eo(seg(t, 31.5, 33.2)) : 0;
+    drawStingerAndSac(520, 385, depth, sacPulse, removeP);
+
+    // Venom droplets spreading from stinger tip (15.0s - 29.0s)
+    if (t >= 15.0 && t < 29.0) {
+      for (let k = 0; k < 5; k++) {
+        const vp = ((t - 15.0) * 0.7 + k * 0.2) % 1;
+        const vy = 560 + vp * 70;
+        const vx = 520 + Math.sin(vp * 6 + k) * 26 * vp;
+        ctx.fillStyle = `rgba(132, 204, 22, ${(1 - vp).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(vx, vy, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Scraper card flicking stinger out in Act 5 (30.8s - 34.0s)
+  if (t >= 30.8 && t <= 34.2) {
+    const sx = lerp(240, 740, eo(seg(t, 30.8, 33.2)));
+    ctx.save();
+    ctx.translate(sx, 405);
+    ctx.rotate(-0.35);
+    ctx.fillStyle = '#38bdf8';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    roundRect(-70, -45, 140, 85, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Honeybee flight: approaches (0..7.5s), detaches & flies away (15.0..18.5s)
+  if (t < 18.5) {
+    let bx = 595, by = 345, bang = 0.25;
+    if (t < 7.5) {
+      const app = eo(seg(t, 0.5, 7.2));
+      bx = lerp(260, 595, app);
+      by = lerp(220, 345, app) + Math.sin(t * 4) * 10;
+      bang = lerp(0.1, 0.28, app);
+    } else if (t >= 15.0) {
+      const fly = eo(seg(t, 15.0, 18.2));
+      bx = lerp(595, 1120, fly);
+      by = lerp(345, 120, fly);
+      bang = -0.25;
+    }
+    drawBee(bx, by, t, bang);
+  }
+
+  // Anatomical Layer Labels (Acts 2-4)
+  if (t >= 7.5 && t < 30.0) {
+    ctx.save();
+    ctx.globalAlpha = env(t, 7.5, 29.8, 0.4, 0.4);
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 22px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillStyle = '#0f172a';
+    ctx.fillText('אפידרמיס', 940, 495);
+    ctx.fillText('דרמיס', 940, 620);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('כלי דם', 940, 706);
+    ctx.restore();
+  }
+
+  ctx.restore(); // End left viewport clip
+
+  // 3. Right-Side Info Panel
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+  ctx.lineWidth = 2.5;
+  roundRect(1010, 100, 850, 880, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  let active = ACTS[0];
+  for (const a of ACTS) {
+    if (t >= a.t0 && t < a.t1) active = a;
+  }
+
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = active.col;
+  ctx.font = 'bold 44px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(active.title, 1810, 195);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 26px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(active.sub, 1810, 275);
+
+  ACTS.slice(1).forEach((st, idx) => {
+    const cy = 385 + idx * 108;
+    const isActive = t >= st.t0 && t < st.t1;
+    ctx.fillStyle = isActive ? st.col : 'rgba(30, 41, 59, 0.7)';
+    ctx.strokeStyle = isActive ? '#ffffff' : 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = isActive ? 3 : 1.5;
+    roundRect(1055, cy, 760, 84, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = isActive ? '#050a12' : '#cbd5e1';
+    ctx.font = 'bold 30px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText(st.title, 1785, cy + 52);
+  });
+
+  // Biological Telemetry
+  const histaminePct = t < 23.0 ? 0 : Math.round(swell * 100);
+  const venomStatus = t < 15.0 ? 'READY' : t < 31.5 ? 'PUMPING' : 'REMOVED';
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 24px "DejaVu Sans Mono", monospace';
+  ctx.fillText(`VENOM SAC: ${venomStatus}   |   HISTAMINE: ${histaminePct}%`, 1060, 895);
+
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+  roundRect(1060, 922, 750, 12, 6);
+  ctx.fill();
+  ctx.fillStyle = active.col;
+  roundRect(1060, 922, 750 * clamp(t / window.DUR, 0, 1), 12, 6);
+  ctx.fill();
+  ctx.restore();
+};
+
+window.READY = true;
+</script>
+</body>
+</html>
