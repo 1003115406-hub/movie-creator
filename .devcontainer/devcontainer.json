@@ -1,6 +1,11 @@
 {
   "name": "Movie Creator (Lemo-Opuscar)",
-  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.12"
+    }
+  },
   "postCreateCommand": "SETUP_ONLY=1 bash run.sh",
   "forwardPorts": [8080]
 }

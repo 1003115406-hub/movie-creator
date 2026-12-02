@@ -14,6 +14,25 @@ if [ ! -d "$LIB/core/render" ] || [ ! -x "$LIB/.venv/bin/python" ] || [ ! -d "$L
   [ -d "$LIB/.bin" ] && export PATH="$LIB/.bin:$PATH"
 fi
 
+# Auto-detect PLAYWRIGHT_CHROME if chromium-headless-shell is not present (e.g. Ubuntu 20.04)
+if [ -z "${PLAYWRIGHT_CHROME:-}" ]; then
+  if [ -f "$LIB/.playwright-chrome" ]; then
+    export PLAYWRIGHT_CHROME="$(cat "$LIB/.playwright-chrome")"
+  elif ! find "$HOME/.cache/ms-playwright" -name "chrome-headless-shell" -type f 2>/dev/null | grep -q .; then
+    FOUND_CHROME=$(find "$HOME/.cache/ms-playwright" -name "chrome" -type f 2>/dev/null | head -n 1 || true)
+    if [ -n "$FOUND_CHROME" ]; then
+      export PLAYWRIGHT_CHROME="$FOUND_CHROME"
+    else
+      for bin in google-chrome chromium chromium-browser; do
+        if command -v "$bin" >/dev/null 2>&1; then
+          export PLAYWRIGHT_CHROME="$(command -v "$bin")"
+          break
+        fi
+      done
+    fi
+  fi
+fi
+
 mkdir -p "$PROJECT/out"
 
 echo "-> [1/4] Generating soundtrack and synced SFX (out/mix.wav)..."

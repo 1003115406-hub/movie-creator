@@ -75,9 +75,9 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
   if [ "$OS" = "Linux" ] && command -v apt-get >/dev/null 2>&1; then
     echo "-> Installing ffmpeg via apt-get..."
     if [ "$(id -u)" -eq 0 ]; then
-      apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg
+      (apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg) || true
     elif command -v sudo >/dev/null 2>&1; then
-      sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg
+      (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg) || true
     fi
   fi
 
@@ -112,17 +112,33 @@ sig() { cat "$@" 2>/dev/null | cksum | cut -d' ' -f1; }
   fi
 
   echo "-> Ensuring Playwright headless Chromium..."
-  node node_modules/playwright-core/cli.js install chromium-headless-shell >/dev/null 2>&1 || \
-    node node_modules/playwright-core/cli.js install chromium-headless-shell
+  if ! node node_modules/playwright-core/cli.js install chromium-headless-shell >/dev/null 2>&1; then
+    echo "! chromium-headless-shell unavailable; checking system Chrome or installing full chromium..."
+    SYS_CHROME=""
+    for bin in google-chrome chromium chromium-browser; do
+      if command -v "$bin" >/dev/null 2>&1; then
+        SYS_CHROME="$(command -v "$bin")"
+        break
+      fi
+    done
+    if [ -n "$SYS_CHROME" ]; then
+      echo "-> Using system Chrome: $SYS_CHROME"
+      echo "$SYS_CHROME" > "$LIB/.playwright-chrome"
+    else
+      node node_modules/playwright-core/cli.js install chromium
+      FOUND_CHROME=$(find "$HOME/.cache/ms-playwright" -name "chrome" -type f 2>/dev/null | head -n 1 || true)
+      [ -n "$FOUND_CHROME" ] && echo "$FOUND_CHROME" > "$LIB/.playwright-chrome"
+    fi
+  fi
 
   # On Linux, ensure Chromium shared libraries (libnspr4, libatk-1.0, etc.) are installed
   if [ "$(uname -s)" = "Linux" ]; then
     if ! (ldconfig -p 2>/dev/null | grep -q libnspr4 && ldconfig -p 2>/dev/null | grep -q libatk-1.0); then
       echo "-> Installing Playwright Chromium system libraries..."
       if [ "$(id -u)" -eq 0 ]; then
-        node node_modules/playwright-core/cli.js install-deps chromium-headless-shell >/dev/null 2>&1 || true
+        node node_modules/playwright-core/cli.js install-deps chromium >/dev/null 2>&1 || true
       elif command -v sudo >/dev/null 2>&1; then
-        sudo node node_modules/playwright-core/cli.js install-deps chromium-headless-shell >/dev/null 2>&1 || true
+        sudo node node_modules/playwright-core/cli.js install-deps chromium >/dev/null 2>&1 || true
       fi
     fi
   fi
