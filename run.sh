@@ -3,8 +3,8 @@ set -euo pipefail
 
 # One-command runner for Movie Creator (Lemo-Opuscar)
 # Usage:
-#   bash run.sh
-#   SETUP_ONLY=1 bash run.sh   (install deps only, used by devcontainer postCreateCommand)
+#   bash run.sh [film-name]
+#   SETUP_ONLY=1 bash run.sh
 #   curl -fsSL https://raw.githubusercontent.com/1003115406-hub/movie-creator/main/run.sh | bash
 
 REPO_URL="https://github.com/1003115406-hub/movie-creator.git"
@@ -12,7 +12,7 @@ LEMO_REPO="${LEMO_OPUSCAR_REPO:-https://github.com/lemomo-ai/lemo-opuscar.git}"
 LEMO_REF="${LEMO_OPUSCAR_REF:-main}"
 LIB="${LEMO_OPUSCAR_HOME:-$HOME/lemo-opuscar}"
 
-if [ ! -f "./build.sh" ] || [ ! -f "./film/index.html" ]; then
+if [ ! -f "./build.sh" ] || [ ! -d "./films" ]; then
   TARGET_DIR="${MOVIE_CREATOR_DIR:-$HOME/movie-creator}"
   if [ -d "$TARGET_DIR/.git" ]; then
     echo "-> Updating $TARGET_DIR..."
@@ -59,7 +59,6 @@ export LEMO_OPUSCAR_HOME="$LIB"
 mkdir -p "$LIB/.bin"
 export PATH="$LIB/.bin:$PATH"
 
-# Auto-install npm if node exists without npm
 if ! command -v npm >/dev/null 2>&1; then
   echo "-> npm not found; bootstrapping npm into $LIB/.npm..."
   mkdir -p "$LIB/.npm"
@@ -68,7 +67,6 @@ if ! command -v npm >/dev/null 2>&1; then
   chmod +x "$LIB/.bin/npm"
 fi
 
-# Auto-install ffmpeg if missing
 if ! command -v ffmpeg >/dev/null 2>&1; then
   OS=$(uname -s)
   ARCH=$(uname -m)
@@ -131,7 +129,6 @@ sig() { cat "$@" 2>/dev/null | cksum | cut -d' ' -f1; }
     fi
   fi
 
-  # On Linux, ensure Chromium shared libraries (libnspr4, libatk-1.0, etc.) are installed
   if [ "$(uname -s)" = "Linux" ]; then
     if ! (ldconfig -p 2>/dev/null | grep -q libnspr4 && ldconfig -p 2>/dev/null | grep -q libatk-1.0); then
       echo "-> Installing Playwright Chromium system libraries..."
@@ -185,10 +182,14 @@ if [ "${SETUP_ONLY:-0}" = "1" ]; then
   exit 0
 fi
 
+FILM_NAME="${1:-}"
 echo "-> Building the movie..."
-bash "$ROOT_DIR/build.sh"
+bash "$ROOT_DIR/build.sh" "$FILM_NAME"
 
-FILM_PATH="$ROOT_DIR/film/out/film.mp4"
+if [ -z "$FILM_NAME" ]; then
+  FILM_NAME=$(ls -1t "$ROOT_DIR/films" | head -n 1)
+fi
+FILM_PATH="$ROOT_DIR/films/$FILM_NAME/out/film.mp4"
 echo ""
 echo "Movie ready: $FILM_PATH"
 

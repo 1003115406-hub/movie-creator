@@ -1,3 +1,5 @@
+films/*/out/
+films/*/stills/
 film/out/
 film/stills/
 .DS_Store

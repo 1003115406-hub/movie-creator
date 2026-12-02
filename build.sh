@@ -2,9 +2,28 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
-PROJECT="$ROOT_DIR/film"
 LIB="${LEMO_OPUSCAR_HOME:-$HOME/lemo-opuscar}"
 WORKERS="${WORKERS:-1}"
+
+# Pick film name from argument, or default to the most recently modified film under films/
+FILM_NAME="${1:-}"
+if [ -z "$FILM_NAME" ]; then
+  if [ -d "$ROOT_DIR/films" ]; then
+    FILM_NAME=$(ls -1t "$ROOT_DIR/films" 2>/dev/null | head -n 1 || true)
+  fi
+fi
+
+if [ -z "$FILM_NAME" ] || [ ! -f "$ROOT_DIR/films/$FILM_NAME/index.html" ]; then
+  echo "Usage: bash build.sh <film-name>"
+  echo "Available films:"
+  for d in "$ROOT_DIR"/films/*/; do
+    [ -f "${d}index.html" ] && echo "  - $(basename "$d")"
+  done
+  exit 1
+fi
+
+PROJECT="$ROOT_DIR/films/$FILM_NAME"
+echo "=== Building film: $FILM_NAME ==="
 
 [ -d "$LIB/.bin" ] && export PATH="$LIB/.bin:$PATH"
 
@@ -14,7 +33,7 @@ if [ ! -d "$LIB/core/render" ] || [ ! -x "$LIB/.venv/bin/python" ] || [ ! -d "$L
   [ -d "$LIB/.bin" ] && export PATH="$LIB/.bin:$PATH"
 fi
 
-# Auto-detect PLAYWRIGHT_CHROME if chromium-headless-shell is not present (e.g. Ubuntu 20.04)
+# Auto-detect PLAYWRIGHT_CHROME if chromium-headless-shell is not present
 if [ -z "${PLAYWRIGHT_CHROME:-}" ]; then
   if [ -f "$LIB/.playwright-chrome" ]; then
     export PLAYWRIGHT_CHROME="$(cat "$LIB/.playwright-chrome")"
@@ -54,4 +73,5 @@ else
     -c:v copy -c:a aac -b:a 192k -shortest "$PROJECT/out/film.mp4"
 fi
 
-echo "Done: $PROJECT/out/film.mp4"
+cp -f "$PROJECT/out/film.mp4" "$PROJECT/out/${FILM_NAME}.mp4"
+echo "Done: $PROJECT/out/film.mp4 (and $PROJECT/out/${FILM_NAME}.mp4)"

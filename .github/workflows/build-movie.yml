@@ -2,11 +2,19 @@ name: Build Movie (Lemo-Opuscar)
 
 on:
   workflow_dispatch:
+    inputs:
+      film_name:
+        description: 'Film folder name under films/ (leave blank for latest)'
+        required: false
+        default: ''
   push:
     paths:
-      - 'film/**'
+      - 'films/**'
       - 'build.sh'
       - 'run.sh'
+
+permissions:
+  contents: write
 
 jobs:
   render:
@@ -25,11 +33,30 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Render movie
-        run: WORKERS=2 bash run.sh
+      - name: Determine film name
+        id: pick
+        run: |
+          FILM="${{ github.event.inputs.film_name }}"
+          if [ -z "$FILM" ]; then
+            FILM=$(git diff --name-only HEAD~1 HEAD 2>/dev/null | grep '^films/' | cut -d/ -f2 | head -n 1 || true)
+          fi
+          if [ -z "$FILM" ]; then
+            FILM=$(ls -1t films | head -n 1)
+          fi
+          echo "film=$FILM" >> "$GITHUB_OUTPUT"
 
-      - name: Upload film.mp4 artifact
+      - name: Render movie
+        run: WORKERS=2 bash run.sh "${{ steps.pick.outputs.film }}"
+
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: film-mp4
-          path: film/out/film.mp4
+          name: ${{ steps.pick.outputs.film }}-mp4
+          path: films/${{ steps.pick.outputs.film }}/out/${{ steps.pick.outputs.film }}.mp4
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: movies
+          name: Rendered Movies
+          files: films/${{ steps.pick.outputs.film }}/out/${{ steps.pick.outputs.film }}.mp4
