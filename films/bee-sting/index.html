@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <title>דני והדבורה - Lemo-Opuscar</title>
+  <title>דני והדבורה — המדע שמאחורי העקיצה</title>
   <style>
     html, body {
       margin: 0;
@@ -10,7 +10,7 @@
       width: 1920px;
       height: 1080px;
       overflow: hidden;
-      background: #0a0f1a;
+      background: #05080f;
     }
     canvas {
       display: block;
@@ -23,21 +23,21 @@
 <canvas id="c" width="1920" height="1080"></canvas>
 <script type="module">
 import {
-  clamp, lerp, seg, eo, spring, mulberry, env
+  clamp, lerp, seg, eo, mulberry, env
 } from '/core/lib.js';
 
 const W = 1920, H = 1080;
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 
-window.DUR = 38;
+window.DUR = 44;
 
 const ACTS = [
-  { id: 'a1', t0: 0.3,  t1: 7.0,  title: 'יום רגוע בפארק...',              sub: 'דני נהנה מהגלידה — ולא שם לב לאורחת',              col: '#4ade80' },
-  { id: 'a2', t0: 7.0,  t1: 14.0, title: 'איה!! עקיצת דבורה!',            sub: 'העוקץ המשונן נתקע בעור של דני',                     col: '#facc15' },
-  { id: 'a3', t0: 14.0, t1: 22.0, title: 'בתוך היד: שק הארס פועם',        sub: 'הדבורה עפה, אבל הארס ממשיך לזרום לדרמיס',          col: '#84cc16' },
-  { id: 'a4', t0: 22.0, t1: 31.0, title: 'הגוף מכריז על מצב חירום!',      sub: 'אות כאב למוח, היסטמין, כלי דם מתרחבים ונפיחות',     col: '#f43f5e' },
-  { id: 'a5', t0: 31.0, t1: 38.0, title: 'הטיפול הנכון (בלי פאניקה)',     sub: 'מגרדים הצידה עם כרטיס + קרח — וחוזרים לשגרה!',      col: '#38bdf8' },
+  { id: 'a1', t0: 0.3,  t1: 7.0,  title: 'יום רגוע בפארק...',              sub: 'דני נהנה מהגלידה — ולא שם לב לדבורת הדבש',             col: '#4ade80' },
+  { id: 'a2', t0: 7.0,  t1: 15.0, title: 'איה! העוקץ המשונן נתקע בקולגן', sub: 'זיזים חד-כיווניים נתפסים בעור האלסטי ושק הארס נתלש',    col: '#facc15' },
+  { id: 'a3', t0: 15.0, t1: 24.0, title: 'הארס בפעולה: מליטין וכאב עצבי',  sub: 'מליטין מנקב קרומי תאים ומפעיל קולטני כאב למוח',          col: '#84cc16' },
+  { id: 'a4', t0: 24.0, t1: 34.0, title: 'החיסון מגיב: היסטמין ווזודילציה', sub: 'תאי פיטום משחררים היסטמין -> כלי הדם מתרחבים והיד מתנפחת', col: '#f43f5e' },
+  { id: 'a5', t0: 34.0, t1: 44.0, title: 'הטיפול המדעי: גירוד + קרח',       sub: 'בלי לסחוט את השק! הקרח מכווץ כלי דם ומפחית נפיחות',     col: '#38bdf8' },
 ];
 
 const rand = mulberry(99);
@@ -111,7 +111,6 @@ function drawBee(x, y, t, angle = 0) {
 }
 
 function drawDanny(x, y, t, state, handSwell = 0, scale = 1) {
-  // state: 'chill', 'stung', 'panic', 'relief'
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
@@ -119,7 +118,6 @@ function drawDanny(x, y, t, state, handSwell = 0, scale = 1) {
   const jumpY = state === 'stung' ? -Math.abs(Math.sin((t - 7.0) * 9)) * 42 : 0;
   ctx.translate(0, jumpY);
 
-  // Shirt
   ctx.fillStyle = '#0284c7';
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 5;
@@ -127,7 +125,6 @@ function drawDanny(x, y, t, state, handSwell = 0, scale = 1) {
   ctx.fill();
   ctx.stroke();
 
-  // Left arm (holding ice cream in chill, or waving)
   ctx.lineCap = 'round';
   ctx.lineWidth = 16;
   ctx.strokeStyle = '#0f172a';
@@ -139,7 +136,6 @@ function drawDanny(x, y, t, state, handSwell = 0, scale = 1) {
   ctx.strokeStyle = '#f6c79e';
   ctx.stroke();
 
-  // Ice cream cone in Act 1
   if (state === 'chill') {
     ctx.fillStyle = '#d97706';
     ctx.strokeStyle = '#0f172a';
@@ -149,7 +145,6 @@ function drawDanny(x, y, t, state, handSwell = 0, scale = 1) {
     ctx.beginPath(); ctx.arc(-107, 28, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
 
-  // Right arm (the stung hand — swells up in panic!)
   const handR = 16 + handSwell * 24;
   ctx.lineWidth = 16;
   ctx.strokeStyle = '#0f172a';
@@ -161,7 +156,6 @@ function drawDanny(x, y, t, state, handSwell = 0, scale = 1) {
   ctx.strokeStyle = '#f6c79e';
   ctx.stroke();
 
-  // Swollen hand
   ctx.fillStyle = handSwell > 0.2 ? '#fca5a5' : '#f6c79e';
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 4;
@@ -170,7 +164,6 @@ function drawDanny(x, y, t, state, handSwell = 0, scale = 1) {
   ctx.fill();
   ctx.stroke();
 
-  // Ice cube on hand in Act 5 (relief)
   if (state === 'relief') {
     ctx.fillStyle = 'rgba(186, 230, 253, 0.9)';
     ctx.strokeStyle = '#38bdf8';
@@ -180,17 +173,14 @@ function drawDanny(x, y, t, state, handSwell = 0, scale = 1) {
     ctx.stroke();
   }
 
-  // Head
   ctx.fillStyle = '#f6c79e';
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 5;
   ctx.beginPath(); ctx.arc(0, -68, 52, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-  // Curly brown hair
   ctx.fillStyle = '#451a03';
   ctx.beginPath(); ctx.arc(0, -86, 50, Math.PI * 1.0, Math.PI * 2.0); ctx.fill(); ctx.stroke();
 
-  // Eyes & Mouth
   if (state === 'stung' || state === 'panic') {
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(-18, -72, 12, 0, Math.PI * 2); ctx.arc(18, -72, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -205,7 +195,6 @@ function drawDanny(x, y, t, state, handSwell = 0, scale = 1) {
     ctx.beginPath(); ctx.arc(0, -50, 18, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
   }
 
-  // Comic shock lines when stung
   if (state === 'stung') {
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 5;
@@ -221,7 +210,6 @@ function drawDanny(x, y, t, state, handSwell = 0, scale = 1) {
 }
 
 function drawParkScene(t) {
-  // Sky & Grass
   const sky = ctx.createLinearGradient(0, 0, 0, 1080);
   sky.addColorStop(0, '#38bdf8');
   sky.addColorStop(0.68, '#bae6fd');
@@ -230,11 +218,9 @@ function drawParkScene(t) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, 990, 1080);
 
-  // Sun
   ctx.fillStyle = '#fde047';
   ctx.beginPath(); ctx.arc(160, 150, 62, 0, Math.PI * 2); ctx.fill();
 
-  // Park Bench
   ctx.fillStyle = '#92400e';
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 4;
@@ -242,10 +228,9 @@ function drawParkScene(t) {
   roundRect(220, 670, 500, 28, 8); ctx.fill(); ctx.stroke();
 
   const stung = t >= 7.0;
-  const handSwell = stung ? eo(seg(t, 7.2, 13.5)) * 0.35 : 0;
+  const handSwell = stung ? eo(seg(t, 7.2, 14.5)) * 0.35 : 0;
   drawDanny(460, 590, t, stung ? 'stung' : 'chill', handSwell, 1.28);
 
-  // Bee flying in & stinging right hand
   const bx = t < 7.0 ? lerp(880, 635, eo(seg(t, 1.0, 6.8))) : 635;
   const by = t < 7.0 ? lerp(250, 595, eo(seg(t, 1.0, 6.8))) + Math.sin(t * 5) * 12 : 595;
   drawBee(bx, by, t, -0.2);
@@ -265,8 +250,8 @@ function drawMicroscopeScene(t) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 990, 1080);
 
-  const swell = t < 22.0 ? 0.15 : t < 31.0 ? lerp(0.15, 1.0, eo(seg(t, 22.0, 29.0))) : lerp(1.0, 0.35, eo(seg(t, 31.0, 36.5)));
-  const bumpH = swell * 52;
+  const swell = t < 24.0 ? 0.15 : t < 34.0 ? lerp(0.15, 1.0, eo(seg(t, 24.0, 32.0))) : lerp(1.0, 0.3, eo(seg(t, 34.0, 42.0)));
+  const bumpH = swell * 54;
 
   // Skin Layers
   ctx.fillStyle = `rgb(${Math.round(lerp(244, 239, swell))}, ${Math.round(lerp(168, 100, swell))}, ${Math.round(lerp(150, 100, swell))})`;
@@ -274,7 +259,6 @@ function drawMicroscopeScene(t) {
   ctx.fillStyle = '#fde047';
   ctx.fillRect(60, 780, 870, 160);
 
-  // Epidermis dome
   ctx.fillStyle = '#f6c79e';
   ctx.strokeStyle = '#9a3412';
   ctx.lineWidth = 4;
@@ -290,15 +274,15 @@ function drawMicroscopeScene(t) {
   ctx.fill();
   ctx.stroke();
 
-  // Nerve fiber carrying pain signal to brain in Act 4!
+  // Nerve fiber carrying TRPV1 pain signal
   ctx.strokeStyle = '#facc15';
   ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.moveTo(495, 585);
   ctx.quadraticCurveTo(320, 610, 80, 565);
   ctx.stroke();
-  if (t >= 22.0 && t < 31.0) {
-    const u = ((t - 22.0) * 1.4) % 1;
+  if (t >= 17.0 && t < 34.0) {
+    const u = ((t - 17.0) * 1.4) % 1;
     const nx = lerp(495, 80, u);
     const ny = lerp(585, 565, u) + Math.sin(u * Math.PI) * 18;
     ctx.fillStyle = '#fef08a';
@@ -306,12 +290,12 @@ function drawMicroscopeScene(t) {
     ctx.direction = 'rtl';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 22px "DejaVu Sans", Arial, sans-serif';
-    ctx.fillText('⚡ כאב למוח!', 80, 540);
+    ctx.font = 'bold 21px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('⚡ אות כאב למוח', 80, 540);
   }
 
-  // Dilating Blood Vessel + RBCs
-  const vesselR = lerp(22, 44, swell);
+  // Dilating Blood Vessel (Vasodilation)
+  const vesselR = lerp(22, 46, swell);
   ctx.fillStyle = '#991b1b';
   ctx.fillRect(60, 710 - vesselR, 870, vesselR * 2);
   for (const c of RBC) {
@@ -320,12 +304,14 @@ function drawMicroscopeScene(t) {
     ctx.beginPath(); ctx.ellipse(cx, 710 + c.yOff, 14, 9, 0, 0, Math.PI * 2); ctx.fill();
   }
 
-  // Mast cells & Histamine
+  // Mast Cells & Histamine
   for (const mx of [330, 660]) {
     ctx.fillStyle = '#a855f7';
-    ctx.beginPath(); ctx.arc(mx, 610, 20, 0, Math.PI * 2); ctx.fill();
-    if (t >= 22.0 && t < 31.5) {
-      const p = ((t - 22.0) % 3.2) / 3.2;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(mx, 610, 21, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (t >= 24.0 && t < 34.0) {
+      const p = ((t - 24.0) % 3.2) / 3.2;
       for (const h of HIST) {
         ctx.fillStyle = `rgba(244, 63, 94, ${(1 - p).toFixed(2)})`;
         ctx.beginPath();
@@ -335,9 +321,9 @@ function drawMicroscopeScene(t) {
     }
   }
 
-  // Barbed Stinger & Pulsing Venom Sac (removed at 32.5s)
-  const rem = t >= 32.5 ? eo(seg(t, 32.5, 34.5)) : 0;
-  const sacPulse = t < 31.0 ? 0.5 + 0.5 * Math.sin(t * 8) : 0;
+  // Barbed Stinger & Pulsing Venom Sac
+  const rem = t >= 35.5 ? eo(seg(t, 35.5, 37.5)) : 0;
+  const sacPulse = t < 34.0 ? 0.5 + 0.5 * Math.sin(t * 8) : 0;
   ctx.save();
   ctx.translate(495 + rem * 220, 465 - bumpH + rem * -140);
   ctx.rotate(rem * 0.65);
@@ -353,9 +339,39 @@ function drawMicroscopeScene(t) {
   ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(8, 0); ctx.lineTo(0, 115); ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.restore();
 
-  // Credit card scraper at 31.5s - 34.8s
-  if (t >= 31.5 && t <= 35.0) {
-    const sx = lerp(210, 740, eo(seg(t, 31.5, 34.5)));
+  // Melittin droplets (15s - 28s)
+  if (t >= 15.0 && t < 28.0) {
+    for (let k = 0; k < 5; k++) {
+      const vp = ((t - 15.0) * 0.7 + k * 0.2) % 1;
+      const vy = 540 + vp * 65;
+      const vx = 495 + Math.sin(vp * 6 + k) * 28 * vp;
+      ctx.fillStyle = `rgba(132, 204, 22, ${(1 - vp).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(vx, vy, 7, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // Scientific Labels on Anatomy
+  ctx.save();
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.font = 'bold 21px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillStyle = '#0f172a';
+  ctx.fillText('אפידרמיס', 915, 495);
+  ctx.fillText('דרמיס + קולגן', 915, 560);
+  ctx.fillStyle = '#e9d5ff';
+  ctx.fillText('תאי פיטום (היסטמין)', 915, 620);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('כלי דם (וזודילציה)', 915, 716);
+  if (t < 34.0) {
+    ctx.fillStyle = '#bef264';
+    ctx.textAlign = 'left';
+    ctx.fillText('מליטין (Melittin)', 540, 530);
+  }
+  ctx.restore();
+
+  // Credit card scraper at 34.5s - 38.0s
+  if (t >= 34.5 && t <= 38.0) {
+    const sx = lerp(210, 740, eo(seg(t, 34.5, 37.5)));
     ctx.save();
     ctx.translate(sx, 400);
     ctx.rotate(-0.35);
@@ -368,19 +384,19 @@ function drawMicroscopeScene(t) {
     ctx.restore();
   }
 
-  // Picture-in-Picture (PiP) of Danny in top-left corner!
+  // PiP of Danny
   ctx.save();
   ctx.fillStyle = '#bae6fd';
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 4;
-  roundRect(56, 56, 260, 260, 22);
+  roundRect(56, 56, 250, 250, 22);
   ctx.fill();
   ctx.stroke();
   ctx.beginPath();
-  roundRect(56, 56, 260, 260, 22);
+  roundRect(56, 56, 250, 250, 22);
   ctx.clip();
-  const dState = t < 31.0 ? 'panic' : 'relief';
-  drawDanny(176, 240, t, dState, swell, 0.72);
+  const dState = t < 35.0 ? 'panic' : 'relief';
+  drawDanny(170, 232, t, dState, swell, 0.70);
   ctx.restore();
 }
 
@@ -388,8 +404,8 @@ window.TEXTS = function activeTexts(t) {
   const list = [];
   for (const a of ACTS) {
     if (t >= a.t0 + 0.2 && t <= a.t1 - 0.2) {
-      list.push({ id: `${a.id}-t`, text: a.title, x0: 1030, y0: 140, x1: 1840, y1: 230 });
-      list.push({ id: `${a.id}-s`, text: a.sub,   x0: 1030, y0: 245, x1: 1840, y1: 340 });
+      list.push({ id: `${a.id}-t`, text: a.title, x0: 1030, y0: 120, x1: 1840, y1: 210 });
+      list.push({ id: `${a.id}-s`, text: a.sub,   x0: 1030, y0: 225, x1: 1840, y1: 310 });
     }
   }
   return list;
@@ -399,7 +415,7 @@ window.render = function render(t) {
   ctx.fillStyle = '#05080f';
   ctx.fillRect(0, 0, W, H);
 
-  if (t < 14.0) {
+  if (t < 15.0) {
     drawParkScene(t);
   } else {
     drawMicroscopeScene(t);
@@ -422,15 +438,15 @@ window.render = function render(t) {
   ctx.direction = 'rtl';
   ctx.textAlign = 'right';
   ctx.fillStyle = active.col;
-  ctx.font = 'bold 44px "DejaVu Sans", Arial, sans-serif';
-  ctx.fillText(active.title, 1810, 180);
+  ctx.font = 'bold 40px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(active.title, 1810, 175);
 
   ctx.fillStyle = '#e2e8f0';
-  ctx.font = '600 26px "DejaVu Sans", Arial, sans-serif';
-  ctx.fillText(active.sub, 1810, 260);
+  ctx.font = '600 24px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(active.sub, 1810, 250);
 
   ACTS.forEach((st, idx) => {
-    const cy = 340 + idx * 96;
+    const cy = 330 + idx * 96;
     const isActive = t >= st.t0 && t < st.t1;
     ctx.fillStyle = isActive ? st.col : 'rgba(30, 41, 59, 0.7)';
     ctx.strokeStyle = isActive ? '#ffffff' : 'rgba(148, 163, 184, 0.25)';
@@ -442,16 +458,17 @@ window.render = function render(t) {
     ctx.direction = 'rtl';
     ctx.textAlign = 'right';
     ctx.fillStyle = isActive ? '#050a12' : '#cbd5e1';
-    ctx.font = 'bold 28px "DejaVu Sans", Arial, sans-serif';
+    ctx.font = 'bold 26px "DejaVu Sans", Arial, sans-serif';
     ctx.fillText(st.title, 1785, cy + 48);
   });
 
-  const panic = t < 7.0 ? 'CALM' : t < 31.0 ? 'ALERT!' : 'RELIEF';
+  const melittin = t < 15 ? '0%' : t < 35 ? 'ACTIVE' : 'CLEARED';
+  const histPct = t < 24 ? 0 : t < 34 ? Math.round(eo(seg(t, 24, 32)) * 100) : Math.round(lerp(100, 30, eo(seg(t, 34, 42))));
   ctx.direction = 'ltr';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#94a3b8';
-  ctx.font = 'bold 24px "DejaVu Sans Mono", monospace';
-  ctx.fillText(`DANNY STATUS: ${panic}   |   STING: ${t < 7 ? 'NONE' : t < 32.5 ? 'ACTIVE' : 'REMOVED'}`, 1060, 895);
+  ctx.font = 'bold 23px "DejaVu Sans Mono", monospace';
+  ctx.fillText(`MELITTIN: ${melittin}   |   HISTAMINE: ${histPct}%   |   VESSEL: ${histPct > 20 ? 'DILATED' : 'NORMAL'}`, 1060, 895);
 
   ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
   roundRect(1060, 922, 750, 12, 6);
