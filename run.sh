@@ -55,7 +55,17 @@ fi
 
 LIB="$(cd "$LIB" && pwd -P)"
 export LEMO_OPUSCAR_HOME="$LIB"
+mkdir -p "$LIB/.bin"
 export PATH="$LIB/.bin:$PATH"
+
+# Auto-install npm if node exists without npm
+if ! command -v npm >/dev/null 2>&1; then
+  echo "-> npm not found; bootstrapping npm into $LIB/.npm..."
+  mkdir -p "$LIB/.npm"
+  curl -fsSL https://registry.npmjs.org/npm/-/npm-10.9.2.tgz | tar -xz -C "$LIB/.npm"
+  printf '#!/bin/sh\nexec node "%s/.npm/package/bin/npm-cli.js" "$@"\n' "$LIB" > "$LIB/.bin/npm"
+  chmod +x "$LIB/.bin/npm"
+fi
 
 # Auto-install static ffmpeg if missing
 if ! command -v ffmpeg >/dev/null 2>&1; then
@@ -63,7 +73,6 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
   ARCH=$(uname -m)
   if [ "$OS" = "Linux" ] && { [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "aarch64" ]; }; then
     echo "-> ffmpeg not found; downloading static ffmpeg into $LIB/.bin..."
-    mkdir -p "$LIB/.bin"
     FF_ARCH="amd64"
     [ "$ARCH" = "aarch64" ] && FF_ARCH="arm64"
     TMP_FF=$(mktemp -d)
