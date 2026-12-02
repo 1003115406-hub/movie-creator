@@ -1,12 +1,12 @@
-# Treatment: איך עובד מדיח כלים (Dishwasher Cutaway)
+# Treatment: איך עובד מדיח כלים — גרסה מורחבת (42 שניות)
 
-- **Style**: Line-Art Cutaway x Engineering Blueprint (pure 2D Canvas, 1920x1080, 24 fps, 26 seconds).
-- **Language**: Hebrew narration & technical labels.
-- **Audio**: Clean electronic pulse + water fill, detergent click, spray jet, drain pump SFX + Hebrew neural voiceover (`he-IL-AvriNeural`).
+- **Style**: Line-Art Cutaway x Engineering Blueprint (pure 2D Canvas, 1920x1080, 24 fps, 42 seconds).
+- **Camera**: Smooth `track()` pan & zoom focusing on the sump/heater, spray arms, drain pump, and full tub.
+- **Audio**: Electronic pulse + water inlet, soap latch, impeller hum, high-pressure spray, drain flow, and sparkle chime + unhurried Hebrew neural voiceover (`he-IL-AvriNeural`).
 
 ## Acts
-1. **0.0s - 4.5s | מבנה המדיח**: תצוגת חתך של סלסלות הכלים, זרועות ההתזה, גוף החימום, המשאבה ותא הסבון.
-2. **4.5s - 9.5s | שלב 1: מילוי וחימום**: מים ממלאים את האגן התחתון, גוף החימום מאדים ומחמם ל-65°C, ותא הסבון נפתח.
-3. **9.5s - 16.0s | שלב 2: התזה בלחץ**: המשאבה מזרימה מים בלחץ לזרועות ההתזה המסתובבות, וכתמי הלכלוך על הצלחות והכוסות נעלמים.
-4. **16.0s - 21.0s | שלב 3: ניקוז ושטיפה**: המים המלוכלכים נשאבים לצינור הניקוז והכלים עוברים שטיפה נקייה.
-5. **21.0s - 26.0s | שלב 4: ייבוש**: החום מאדה את שאריות הלחות, והכלים יוצאים נקיים ויבשים.
+1. **0.0s - 7.0s | מבנה המדיח**: מבט חתך רחב עם חיצים ותוויות לכל הרכיבים (זרועות התזה, תא סבון, מסנן, גוף חימום, משאבה, ניקוז).
+2. **7.0s - 15.0s | שלב 1: מילוי, חימום וסבון**: שסתום כניסת המים נפתח, מים ממלאים את האגן עם גלים, גוף החימום מאדים ל-65°C עם גלי חום, וקפסולת סבון נופלת ונמסה לבועות.
+3. **15.0s - 24.0s | שלב 2: משאבת לחץ והתזה**: אימפלר המשאבה מסתובב במהירות, חצי זרימה עולים בצינור המרכזי, שתי זרועות ההתזה מסתובבות ומתיזות סילוני מים שמנקים את הכלים.
+4. **24.0s - 32.0s | שלב 3: סינון, ניקוז ושטיפה**: המים המלוכלכים עוברים דרך המסנן ונשאבים החוצה בצינור הניקוז, ואחריהם שטיפה קצרה במים נקיים.
+5. **32.0s - 42.0s | שלב 4: ייבוש תרמי וסיום**: אדי חום עולים מהכלים הנוצצים, נצנוצי כוכבים על הצלחות והכוסות, וכרטיס סיכום.

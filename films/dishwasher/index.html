@@ -23,28 +23,48 @@
 <canvas id="c" width="1920" height="1080"></canvas>
 <script type="module">
 import {
-  clamp, lerp, seg, eo, mulberry, env
+  clamp, lerp, seg, eo, spring, mulberry, env, track
 } from '/core/lib.js';
 
 const W = 1920, H = 1080;
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 
-window.DUR = 26;
+window.DUR = 42;
+
+// Camera track for the left cutaway viewport (centers around 530, 540)
+const camTrack = track([
+  [0.0,  [530, 540, 1.00]],
+  [6.8,  [530, 540, 1.00]],
+  [8.0,  [520, 680, 1.24]],  // Zoom into sump, heater & soap pod
+  [14.5, [520, 680, 1.24]],
+  [15.8, [530, 480, 1.12]],  // Frame spray arms & racks
+  [23.5, [530, 480, 1.12]],
+  [24.8, [460, 720, 1.28]],  // Zoom into filter & drain pump
+  [31.2, [460, 720, 1.28]],
+  [32.5, [530, 530, 1.00]],  // Pull back wide for thermal dry & finale
+  [42.0, [530, 530, 1.00]],
+]);
 
 const STAGES = [
-  { id: 'st1', title: '1. מילוי וחימום (Fill & Heat)', desc: 'המים מתחממים ל-65°C והסבון משתחרר',                        t0: 4.5,  t1: 9.5,  col: '#f59e0b' },
-  { id: 'st2', title: '2. התזה בלחץ (Spray Wash)',     desc: 'המשאבה מסובבת את הזרועות ומנקה את הכלים',                   t0: 9.5,  t1: 16.0, col: '#38bdf8' },
-  { id: 'st3', title: '3. ניקוז ושטיפה (Drain & Rinse)', desc: 'המים המלוכלכים נשאבים החוצה והכלים נשטפים',                t0: 16.0, t1: 21.0, col: '#818cf8' },
-  { id: 'st4', title: '4. ייבוש באדים (Thermal Dry)',    desc: 'החום מאדה את הטיפות — הכלים נקיים ויבשים',                 t0: 21.0, t1: 26.0, col: '#34d399' },
+  { id: 'st1', title: '1. מילוי, חימום וסבון',   desc: 'מים נכנסים לאגן, מתחממים ל-65°C והקפסולה מתמוססת',  t0: 7.0,  t1: 15.0, col: '#f59e0b' },
+  { id: 'st2', title: '2. משאבת לחץ והתזה',       desc: 'האימפלר דוחף מים לזרועות המסתובבות ומנקה את הכלים',   t0: 15.0, t1: 24.0, col: '#38bdf8' },
+  { id: 'st3', title: '3. סינון, ניקוז ושטיפה',   desc: 'שאריות מזון מסוננות, המים נשאבים ומתבצעת שטיפה',      t0: 24.0, t1: 32.0, col: '#818cf8' },
+  { id: 'st4', title: '4. ייבוש תרמי וסיום',      desc: 'חום עדין מאדה את הלחות — הכלים מבריקים ויבשים',       t0: 32.0, t1: 42.0, col: '#34d399' },
 ];
 
 const rand = mulberry(77);
-const DROPS = Array.from({ length: 48 }, () => ({
+const DROPS = Array.from({ length: 65 }, () => ({
   u: rand(),
   v: rand(),
-  spd: 0.8 + rand() * 0.8,
+  spd: 0.7 + rand() * 0.9,
   ph: rand() * Math.PI * 2,
+}));
+const BUBBLES = Array.from({ length: 24 }, () => ({
+  u: rand(),
+  v: rand(),
+  r: 4 + rand() * 8,
+  spd: 0.35 + rand() * 0.45,
 }));
 
 function roundRect(x, y, w, h, r) {
@@ -61,39 +81,54 @@ function roundRect(x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawDish(x, y, kind, dirtAmt, sparkleAmt) {
+function drawSparkle(x, y, size, alpha) {
+  if (alpha <= 0.02 || size <= 0.5) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(0, -size);
+  ctx.quadraticCurveTo(0, 0, size, 0);
+  ctx.quadraticCurveTo(0, 0, 0, size);
+  ctx.quadraticCurveTo(0, 0, -size, 0);
+  ctx.quadraticCurveTo(0, 0, 0, -size);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawDish(x, y, kind, dirtAmt, sparkleAmt, phase) {
   ctx.save();
   ctx.translate(x, y);
   if (kind === 'plate') {
     ctx.fillStyle = '#e2e8f0';
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(0, 0, 14, 48, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 0, 15, 50, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(0, 0, 7, 32, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 0, 7, 34, 0, 0, Math.PI * 2); ctx.stroke();
     if (dirtAmt > 0.02) {
       ctx.fillStyle = `rgba(146, 64, 14, ${dirtAmt.toFixed(2)})`;
-      ctx.beginPath(); ctx.arc(-2, -12, 6, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(3, 14, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(-2, -14, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(3, 15, 5.5, 0, Math.PI * 2); ctx.fill();
     }
   } else {
     ctx.fillStyle = '#bae6fd';
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 3;
-    roundRect(-22, -26, 44, 52, 8);
+    roundRect(-24, -28, 48, 56, 9);
     ctx.fill();
     ctx.stroke();
     if (dirtAmt > 0.02) {
       ctx.fillStyle = `rgba(146, 64, 14, ${dirtAmt.toFixed(2)})`;
-      ctx.beginPath(); ctx.arc(0, 4, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 5, 9, 0, Math.PI * 2); ctx.fill();
     }
   }
   if (sparkleAmt > 0.05) {
-    ctx.fillStyle = `rgba(255, 255, 255, ${sparkleAmt.toFixed(2)})`;
-    ctx.beginPath();
-    ctx.arc(8, -32, 4, 0, Math.PI * 2);
-    ctx.fill();
+    const s = (0.5 + 0.5 * Math.sin(phase)) * 12;
+    drawSparkle(10, -34, s, sparkleAmt);
   }
   ctx.restore();
 }
@@ -102,17 +137,17 @@ function drawSprayArm(cx, cy, width, spinAngle, spraying) {
   ctx.save();
   ctx.translate(cx, cy);
   const foreshorten = Math.cos(spinAngle);
-  const armW = width * (0.35 + 0.65 * Math.abs(foreshorten));
+  const armW = width * (0.32 + 0.68 * Math.abs(foreshorten));
 
   if (spraying) {
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
-    ctx.lineWidth = 3;
-    for (let i = -3; i <= 3; i++) {
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+    ctx.lineWidth = 3.2;
+    for (let i = -4; i <= 4; i++) {
       if (i === 0) continue;
-      const jx = (i / 3) * (armW * 0.45);
+      const jx = (i / 4) * (armW * 0.45);
       ctx.beginPath();
       ctx.moveTo(jx, -6);
-      ctx.lineTo(jx * 1.15, -135);
+      ctx.quadraticCurveTo(jx * 1.1, -70, jx * 1.22, -145);
       ctx.stroke();
     }
   }
@@ -120,13 +155,13 @@ function drawSprayArm(cx, cy, width, spinAngle, spraying) {
   ctx.fillStyle = '#cbd5e1';
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 3;
-  roundRect(-armW / 2, -9, armW, 18, 9);
+  roundRect(-armW / 2, -10, armW, 20, 10);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = '#38bdf8';
   ctx.beginPath();
-  ctx.arc(0, 0, 12, 0, Math.PI * 2);
+  ctx.arc(0, 0, 13, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.restore();
@@ -134,20 +169,21 @@ function drawSprayArm(cx, cy, width, spinAngle, spraying) {
 
 window.TEXTS = function activeTexts(t) {
   const list = [];
-  if (t >= 0.3 && t <= 4.3) {
-    list.push({ id: 'intro-h', text: 'איך עובד מדיח כלים?', x0: 960, y0: 150, x1: 1820, y1: 240 });
-    list.push({ id: 'intro-s', text: 'מבט חתך על המערכת ההידראולית והתרמית', x0: 960, y0: 255, x1: 1820, y1: 325 });
+  if (t >= 0.4 && t <= 6.6) {
+    list.push({ id: 'intro-h', text: 'איך עובד מדיח כלים?', x0: 1020, y0: 150, x1: 1840, y1: 240 });
+    list.push({ id: 'intro-s', text: 'מבט חתך מפורט על המערכת ההידראולית', x0: 1020, y0: 255, x1: 1840, y1: 325 });
   }
   for (const st of STAGES) {
-    if (t >= st.t0 + 0.15 && t <= st.t1 - 0.15) {
-      list.push({ id: `${st.id}-t`, text: st.title, x0: 960, y0: 150, x1: 1820, y1: 240 });
-      list.push({ id: `${st.id}-d`, text: st.desc,  x0: 960, y0: 255, x1: 1820, y1: 350 });
+    if (t >= st.t0 + 0.2 && t <= st.t1 - 0.2) {
+      list.push({ id: `${st.id}-t`, text: st.title, x0: 1020, y0: 150, x1: 1840, y1: 240 });
+      list.push({ id: `${st.id}-d`, text: st.desc,  x0: 1020, y0: 255, x1: 1840, y1: 350 });
     }
   }
   return list;
 };
 
 window.render = function render(t) {
+  // 1. Background
   const bg = ctx.createRadialGradient(W * 0.4, H * 0.5, 80, W * 0.5, H * 0.5, W * 0.75);
   bg.addColorStop(0, '#0f1c30');
   bg.addColorStop(1, '#050a12');
@@ -161,8 +197,18 @@ window.render = function render(t) {
   for (let y = 0; y <= H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
   ctx.restore();
 
-  const BX = 180, BY = 140, BW = 700, BH = 800;
+  // 2. Left Viewport with Camera Zoom/Pan
+  const [camX, camY, camZ] = camTrack(t);
   ctx.save();
+  ctx.beginPath();
+  ctx.rect(40, 40, 940, 1000);
+  ctx.clip();
+
+  ctx.translate(510, 540);
+  ctx.scale(camZ, camZ);
+  ctx.translate(-camX, -camY);
+
+  const BX = 180, BY = 130, BW = 700, BH = 820;
   ctx.fillStyle = '#1e293b';
   ctx.strokeStyle = '#94a3b8';
   ctx.lineWidth = 6;
@@ -178,53 +224,141 @@ window.render = function render(t) {
   ctx.fill();
   ctx.stroke();
 
+  // Water inlet pipe (right side) during Fill (7.0s - 11.2s)
+  const filling = t >= 7.0 && t < 11.2;
+  ctx.strokeStyle = filling ? '#38bdf8' : '#475569';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.moveTo(BX + BW + 50, TY + TH - 55);
+  ctx.lineTo(TX + TW, TY + TH - 55);
+  ctx.stroke();
+  if (filling) {
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
+    ctx.beginPath();
+    ctx.moveTo(TX + TW, TY + TH - 62);
+    ctx.quadraticCurveTo(TX + TW - 40, TY + TH - 40, TX + TW - 55, TY + TH - 10);
+    ctx.lineTo(TX + TW - 35, TY + TH - 10);
+    ctx.quadraticCurveTo(TX + TW - 25, TY + TH - 35, TX + TW, TY + TH - 48);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Water level with animated surface waves
   let waterH = 0;
-  if (t >= 4.5 && t < 16.0) {
-    waterH = lerp(0, 88, eo(seg(t, 4.5, 7.2)));
-  } else if (t >= 16.0 && t < 18.8) {
-    waterH = lerp(88, 10, eo(seg(t, 16.0, 18.5)));
-  } else if (t >= 18.8 && t < 21.0) {
-    waterH = lerp(10, 45, Math.sin(seg(t, 18.8, 21.0) * Math.PI));
+  if (t >= 7.0 && t < 24.0) {
+    waterH = lerp(0, 94, eo(seg(t, 7.0, 11.2)));
+  } else if (t >= 24.0 && t < 28.5) {
+    waterH = lerp(94, 8, eo(seg(t, 24.0, 28.2)));
+  } else if (t >= 28.5 && t < 32.0) {
+    waterH = lerp(8, 52, Math.sin(seg(t, 28.5, 32.0) * Math.PI));
   }
 
   if (waterH > 1) {
     const wy = TY + TH - waterH;
-    ctx.fillStyle = t >= 18.5 ? 'rgba(125, 211, 252, 0.55)' : 'rgba(56, 189, 248, 0.45)';
-    ctx.fillRect(TX + 4, wy, TW - 8, waterH - 4);
+    ctx.fillStyle = t >= 28.5 ? 'rgba(125, 211, 252, 0.58)' : 'rgba(56, 189, 248, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(TX + 4, TY + TH - 4);
+    ctx.lineTo(TX + 4, wy);
+    for (let x = TX + 4; x <= TX + TW - 4; x += 24) {
+      ctx.lineTo(x, wy + Math.sin(x * 0.04 + t * 7) * 4);
+    }
+    ctx.lineTo(TX + TW - 4, TY + TH - 4);
+    ctx.closePath();
+    ctx.fill();
   }
 
-  const heatGlow = (t >= 5.5 && t < 10.5)
-    ? Math.sin(seg(t, 5.5, 10.5) * Math.PI)
-    : (t >= 21.0 ? 0.65 : 0);
+  // Heating Element Coil
+  const heatGlow = (t >= 9.0 && t < 16.0)
+    ? Math.sin(seg(t, 9.0, 16.0) * Math.PI)
+    : (t >= 32.0 ? 0.72 : 0);
+  ctx.save();
+  if (heatGlow > 0.1) {
+    ctx.shadowColor = '#f97316';
+    ctx.shadowBlur = 22 * heatGlow;
+  }
   ctx.strokeStyle = heatGlow > 0.1
-    ? `rgb(${Math.round(lerp(100, 249, heatGlow))}, ${Math.round(lerp(116, 115, heatGlow))}, ${Math.round(lerp(139, 22, heatGlow))})`
+    ? `rgb(${Math.round(lerp(100, 251, heatGlow))}, ${Math.round(lerp(116, 113, heatGlow))}, ${Math.round(lerp(139, 24, heatGlow))})`
     : '#64748b';
-  ctx.lineWidth = 10;
+  ctx.lineWidth = 11;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(TX + 80, TY + TH - 28);
-  ctx.lineTo(TX + TW - 80, TY + TH - 28);
+  ctx.moveTo(TX + 70, TY + TH - 26);
+  ctx.lineTo(TX + TW - 70, TY + TH - 26);
   ctx.stroke();
+  ctx.restore();
 
+  // Bottom Sump, Filter Mesh & Pump Impeller
   ctx.fillStyle = '#334155';
   ctx.strokeStyle = '#64748b';
   ctx.lineWidth = 4;
-  roundRect(455, TY + TH + 18, 150, 95, 16);
+  roundRect(445, TY + TH + 18, 170, 105, 18);
   ctx.fill();
   ctx.stroke();
 
-  const pumping = (t >= 9.5 && t < 16.0) || (t >= 19.2 && t < 20.6);
+  // Mesh Filter Grid above pump
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 2.5;
+  for (let fx = 465; fx <= 595; fx += 16) {
+    ctx.beginPath();
+    ctx.moveTo(fx, TY + TH + 4);
+    ctx.lineTo(fx, TY + TH + 22);
+    ctx.stroke();
+  }
+
+  // Spinning Pump Impeller
+  const pumping = (t >= 15.0 && t < 24.0) || (t >= 29.0 && t < 31.2);
+  const draining = t >= 24.0 && t < 28.4;
+  const impAngle = (pumping || draining) ? t * 14 : 0;
+  ctx.save();
+  ctx.translate(530, TY + TH + 70);
+  ctx.rotate(impAngle);
+  ctx.strokeStyle = pumping ? '#38bdf8' : draining ? '#818cf8' : '#94a3b8';
+  ctx.lineWidth = 6;
+  for (let k = 0; k < 4; k++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(26, 0); ctx.stroke();
+  }
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // Central Water Feed Pipe + Flow Arrows
   ctx.fillStyle = pumping ? '#38bdf8' : '#334155';
   ctx.fillRect(520, TY + 190, 20, TH - 172);
+  if (pumping) {
+    ctx.fillStyle = '#ffffff';
+    for (let k = 0; k < 4; k++) {
+      const ay = TY + TH - 20 - ((t * 180 + k * 90) % (TH - 210));
+      ctx.beginPath();
+      ctx.moveTo(530, ay - 10);
+      ctx.lineTo(522, ay + 4);
+      ctx.lineTo(538, ay + 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
 
-  const draining = t >= 16.0 && t < 18.8;
+  // Drain Pipe to the left + Flow Arrows
   ctx.strokeStyle = draining ? '#818cf8' : '#475569';
-  ctx.lineWidth = 18;
+  ctx.lineWidth = 20;
   ctx.beginPath();
-  ctx.moveTo(455, TY + TH + 66);
-  ctx.lineTo(130, TY + TH + 66);
+  ctx.moveTo(445, TY + TH + 70);
+  ctx.lineTo(110, TY + TH + 70);
   ctx.stroke();
+  if (draining) {
+    ctx.fillStyle = '#ffffff';
+    for (let k = 0; k < 3; k++) {
+      const ax = 430 - ((t * 160 + k * 100) % 300);
+      ctx.beginPath();
+      ctx.moveTo(ax - 10, TY + TH + 70);
+      ctx.lineTo(ax + 4, TY + TH + 62);
+      ctx.lineTo(ax + 4, TY + TH + 78);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
 
+  // Dish Racks
   ctx.strokeStyle = '#64748b';
   ctx.lineWidth = 4;
   ctx.beginPath();
@@ -232,80 +366,106 @@ window.render = function render(t) {
   ctx.moveTo(TX + 30, TY + 420); ctx.lineTo(TX + TW - 30, TY + 420);
   ctx.stroke();
 
-  const dirtAmt = t < 9.5 ? 0.9 : t < 15.5 ? lerp(0.9, 0, eo(seg(t, 9.5, 15.5))) : 0;
-  const sparkleAmt = t >= 21.0 ? 0.6 + 0.4 * Math.sin(t * 5) : 0;
+  // Dishes (dirt fades out smoothly during 15s -> 23.5s)
+  const dirtAmt = t < 15.0 ? 0.92 : t < 23.5 ? lerp(0.92, 0, eo(seg(t, 15.0, 23.5))) : 0;
+  const sparkleAmt = t >= 32.0 ? 0.85 : 0;
 
-  for (const dx of [310, 410, 650, 750]) {
-    drawDish(dx, TY + 146, 'cup', dirtAmt, sparkleAmt);
-  }
-  for (const dx of [290, 355, 420, 640, 705, 770]) {
-    drawDish(dx, TY + 372, 'plate', dirtAmt, sparkleAmt);
-  }
+  [300, 405, 655, 760].forEach((dx, i) => drawDish(dx, TY + 145, 'cup', dirtAmt, sparkleAmt, t * 5 + i));
+  [280, 345, 410, 645, 710, 775].forEach((dx, i) => drawDish(dx, TY + 372, 'plate', dirtAmt, sparkleAmt, t * 5 + i * 0.7));
 
-  const soapOpen = t >= 7.0 ? eo(seg(t, 7.0, 7.6)) : 0;
+  // Detergent Pod Dispenser (flips open at 11.2s, drops pod into water, bubbles!)
+  const soapLatch = t >= 11.2 ? eo(seg(t, 11.2, 11.8)) : 0;
   ctx.fillStyle = '#cbd5e1';
   ctx.fillRect(TX + 12, TY + 240, 18, 56);
-  if (soapOpen > 0.1 && t < 11.0) {
+  if (soapLatch > 0.05 && t < 15.5) {
+    const drop = eo(seg(t, 11.4, 12.6));
+    const px = lerp(TX + 42, TX + 140, drop);
+    const py = lerp(TY + 270, TY + TH - 45, drop);
+    const podScale = t < 13.0 ? 1 : clamp(1 - seg(t, 13.0, 15.0), 0, 1);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.scale(podScale, podScale);
     ctx.fillStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.arc(TX + 38 + soapOpen * 25, TY + 275 + soapOpen * 180, 10, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    roundRect(-14, -10, 28, 20, 6);
     ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
-  const spin = pumping ? t * 7.5 : 0;
-  drawSprayArm(530, TY + 215, 360, spin, pumping);
-  drawSprayArm(530, TY + 455, 430, spin + 0.8, pumping);
+  // Rising Soap Bubbles (12.5s - 23.5s)
+  if (t >= 12.5 && t < 23.5) {
+    for (const b of BUBBLES) {
+      const bx = TX + 40 + b.u * (TW - 80);
+      const by = TY + TH - 20 - ((t - 12.5) * b.spd * 120 + b.v * 200) % 240;
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(bx, by, b.r, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
 
+  // Spray Arms
+  const spin = pumping ? t * 8.0 : 0;
+  drawSprayArm(530, TY + 215, 360, spin, pumping);
+  drawSprayArm(530, TY + 455, 430, spin + 0.9, pumping);
+
+  // Ambient Water Droplets during Spray
   if (pumping) {
     for (const d of DROPS) {
-      const py = TY + 60 + ((d.v + t * d.spd) % 1) * (TH - 120);
+      const py = TY + 50 + ((d.v + t * d.spd) % 1) * (TH - 110);
       const px = TX + 40 + d.u * (TW - 80) + Math.sin(t * 8 + d.ph) * 10;
-      ctx.fillStyle = 'rgba(125, 211, 252, 0.7)';
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.75)';
       ctx.beginPath();
       ctx.arc(px, py, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
-  if (t >= 21.0) {
+  // Rising Steam Curls during Thermal Dry (32.0s - 42.0s)
+  if (t >= 32.0) {
     ctx.save();
     ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
     ctx.lineWidth = 4;
-    for (let i = 0; i < 5; i++) {
-      const sx = TX + 110 + i * 100;
-      const sy = TY + 380 - ((t - 21.0) * 60 + i * 35) % 300;
+    for (let i = 0; i < 6; i++) {
+      const sx = TX + 95 + i * 90;
+      const sy = TY + 400 - ((t - 32.0) * 55 + i * 38) % 310;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
-      ctx.quadraticCurveTo(sx + 18, sy - 24, sx, sy - 48);
+      ctx.quadraticCurveTo(sx + 20, sy - 25, sx, sy - 50);
       ctx.stroke();
     }
     ctx.restore();
   }
-  ctx.restore();
 
-  if (t < 4.5) {
+  // Intro Component Labels (0 - 7.0s)
+  if (t < 7.0) {
     ctx.save();
-    ctx.globalAlpha = env(t, 0.4, 4.4, 0.35, 0.35);
+    ctx.globalAlpha = env(t, 0.4, 6.8, 0.4, 0.4);
     ctx.direction = 'rtl';
     ctx.textAlign = 'center';
     ctx.font = 'bold 24px "DejaVu Sans", Arial, sans-serif';
     ctx.fillStyle = '#bae6fd';
-    ctx.fillText('זרועות התזה', 530, TY + 250);
+    ctx.fillText('זרועות התזה', 530, TY + 252);
+    ctx.fillText('תא סבון', TX + 95, TY + 275);
     ctx.fillText('גוף חימום', 530, TY + TH - 46);
-    ctx.fillText('משאבה', 530, TY + TH + 74);
+    ctx.fillText('מסנן ומשאבה', 530, TY + TH + 146);
     ctx.restore();
   }
 
+  ctx.restore(); // End left camera clip
+
+  // 3. Right-Side Info Panel
   ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
   ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
   ctx.lineWidth = 2.5;
-  roundRect(1020, 120, 820, 840, 24);
+  roundRect(1010, 100, 850, 880, 24);
   ctx.fill();
   ctx.stroke();
 
   let head = 'איך עובד מדיח כלים?';
-  let sub = 'מבט חתך על המערכת ההידראולית והתרמית';
+  let sub = 'מבט חתך מפורט על המערכת ההידראולית';
   let accent = '#38bdf8';
 
   for (const st of STAGES) {
@@ -320,19 +480,19 @@ window.render = function render(t) {
   ctx.textAlign = 'right';
   ctx.fillStyle = accent;
   ctx.font = 'bold 44px "DejaVu Sans", Arial, sans-serif';
-  ctx.fillText(head, 1790, 210);
+  ctx.fillText(head, 1810, 195);
 
   ctx.fillStyle = '#e2e8f0';
   ctx.font = '600 26px "DejaVu Sans", Arial, sans-serif';
-  ctx.fillText(sub, 1790, 285);
+  ctx.fillText(sub, 1810, 275);
 
   STAGES.forEach((st, idx) => {
-    const cy = 400 + idx * 104;
+    const cy = 385 + idx * 108;
     const isActive = t >= st.t0 && t < st.t1;
     ctx.fillStyle = isActive ? st.col : 'rgba(30, 41, 59, 0.7)';
     ctx.strokeStyle = isActive ? '#ffffff' : 'rgba(148, 163, 184, 0.25)';
     ctx.lineWidth = isActive ? 3 : 1.5;
-    roundRect(1065, cy, 730, 82, 16);
+    roundRect(1055, cy, 760, 84, 16);
     ctx.fill();
     ctx.stroke();
 
@@ -340,26 +500,26 @@ window.render = function render(t) {
     ctx.textAlign = 'right';
     ctx.fillStyle = isActive ? '#050a12' : '#cbd5e1';
     ctx.font = 'bold 30px "DejaVu Sans", Arial, sans-serif';
-    ctx.fillText(st.title, 1765, cy + 50);
+    ctx.fillText(st.title, 1785, cy + 52);
   });
 
-  const temp = t < 4.5 ? 20
-    : t < 9.5 ? Math.round(lerp(20, 65, eo(seg(t, 4.5, 9.0))))
-    : t < 21.0 ? 65
-    : Math.round(lerp(65, 50, eo(seg(t, 21.0, 26.0))));
-  const bar = pumping ? '2.4 BAR' : '0.0 BAR';
+  const temp = t < 7.0 ? 20
+    : t < 15.0 ? Math.round(lerp(20, 65, eo(seg(t, 7.0, 14.0))))
+    : t < 32.0 ? 65
+    : Math.round(lerp(65, 48, eo(seg(t, 32.0, 42.0))));
+  const bar = pumping ? '2.4 BAR' : draining ? 'DRAIN' : '0.0 BAR';
 
   ctx.direction = 'ltr';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#94a3b8';
   ctx.font = 'bold 26px "DejaVu Sans Mono", monospace';
-  ctx.fillText(`WATER TEMP: ${temp}°C   |   SPRAY: ${bar}`, 1070, 890);
+  ctx.fillText(`WATER TEMP: ${temp}°C   |   PRESSURE: ${bar}`, 1060, 895);
 
   ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
-  roundRect(1070, 916, 720, 12, 6);
+  roundRect(1060, 922, 750, 12, 6);
   ctx.fill();
   ctx.fillStyle = accent;
-  roundRect(1070, 916, 720 * clamp(t / window.DUR, 0, 1), 12, 6);
+  roundRect(1060, 922, 750 * clamp(t / window.DUR, 0, 1), 12, 6);
   ctx.fill();
   ctx.restore();
 };
