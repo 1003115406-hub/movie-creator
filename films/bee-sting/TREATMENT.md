@@ -1,12 +1,12 @@
-# Treatment: איך פועלת עקיצת דבורה? (Bee Sting — Under the Microscope)
+# Treatment: דני והדבורה — מה קורה לגוף בעקיצת דבורה? (38 שניות)
 
-- **Style**: Under the Microscope x Line-Art Cutaway (pure 2D Canvas, 1920x1080, 24 fps, 36 seconds).
-- **Language**: Hebrew narration & anatomical labels.
-- **Audio**: Bee buzz synth + sting/venom/histamine SFX + Hebrew voiceover via `tools/tts.py` (ElevenLabs `eleven_v3` / `edge-tts`).
+- **Style**: Mid-century Cartoon x Under the Microscope (pure 2D Canvas, 1920x1080, 24 fps, 38 seconds).
+- **Language**: Hebrew narration, speech bubbles & anatomical telemetry.
+- **Audio**: Park breeze -> bee buzz -> comic jump & sting -> pulsing venom -> electric nerve signal -> relief chime + ElevenLabs `eleven_v3` Hebrew voiceover.
 
 ## Acts
-1. **0.0s - 7.0s | הדבורה והעוקץ**: דבורת דבש מרחפת עם כנפיים רוטטות ומתקרבת לעור.
-2. **7.0s - 15.0s | חדירת העוקץ המשונן**: זום מיקרוסקופי לחתך העור (אפידרמיס, דרמיס, כלי דם) — העוקץ המשונן ננעץ והזיזים נתקעים ברקמה.
-3. **15.0s - 23.0s | הזרקת הארס**: הדבורה מתנתקת, ושק הארס ממשיך לפעום ולהזריק ארס (מליטין) לתוך הדרמיס.
-4. **23.0s - 30.0s | תגובת מערכת החיסון**: תאי החיסון משחררים היסטמין, כלי הדם מתרחבים והעור מתנפח ומאדים.
-5. **30.0s - 36.0s | הסרה נכונה וסיכום**: הדגמה של הסרת העוקץ בגירוד עדין הצידה בלי ללחוץ על שק הארס.
+1. **0.0s - 7.0s | יום רגוע בפארק**: דני יושב בפארק עם גלידה ונהנה מהחיים, בזמן שדבורה מתגנבת לכיוון היד שלו.
+2. **7.0s - 14.0s | איה!! העקיצה**: הדבורה עוקצת! דני קופץ באוויר עם עיניים ענקיות וצועק "איה!!".
+3. **14.0s - 22.0s | זום לתוך היד של דני**: מעבר לחתך מיקרוסקופי בתוך העור (עם חלון תגובה קטן של דני בפינה) — העוקץ המשונן ושק הארס פועם.
+4. **22.0s - 31.0s | הגוף במצב חירום**: אות כאב חשמלי טס במערכת העצבים למוח, תאי החיסון משחררים היסטמין, כלי הדם מתרחבים והיד מתנפחת כמו בלון.
+5. **31.0s - 38.0s | הטיפול הנכון (בלי פאניקה)**: X אדום על פינצטה, גירוד עדין עם כרטיס, קוביית קרח — דני נרגע ומחייך.
