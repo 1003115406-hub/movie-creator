@@ -4,6 +4,7 @@ set -euo pipefail
 # One-command runner for Movie Creator (Lemo-Opuscar)
 # Usage:
 #   bash run.sh
+#   SETUP_ONLY=1 bash run.sh   (install deps only, used by devcontainer postCreateCommand)
 #   curl -fsSL https://raw.githubusercontent.com/1003115406-hub/movie-creator/main/run.sh | bash
 
 REPO_URL="https://github.com/1003115406-hub/movie-creator.git"
@@ -154,6 +155,11 @@ sig() { cat "$@" 2>/dev/null | cksum | cut -d' ' -f1; }
     echo "$PY_SIG" > .venv/.lemo-core
   fi
 )
+
+if [ "${SETUP_ONLY:-0}" = "1" ]; then
+  echo "Setup complete (SETUP_ONLY=1). Run 'bash build.sh' whenever you want to render."
+  exit 0
+fi
 
 echo "-> Building the movie..."
 bash "$ROOT_DIR/build.sh"

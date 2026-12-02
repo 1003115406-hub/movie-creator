@@ -1,0 +1,6 @@
+{
+  "name": "Movie Creator (Lemo-Opuscar)",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "postCreateCommand": "SETUP_ONLY=1 bash run.sh",
+  "forwardPorts": [8080]
+}
