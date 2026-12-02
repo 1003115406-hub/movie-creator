@@ -1,11 +1,11 @@
-# Treatment: Base Builder // Online
+# Treatment: 3 קציצות ב-80 שקל?! (Birthday at the Restaurant)
 
-- **Style**: Isometric Blueprint x Neon Telemetry (pure 2D Canvas, 1920x1080, 24 fps, 24 seconds).
-- **Language**: English on-screen titles & HUD telemetry (universal font support).
-- **Format**: 4-act deterministic animation driven by `window.render(t)` and `/core/lib.js` (`spring`, `track`, `env`, `mulberry32`).
+- **Style**: Mid-century Cartoon (pure 2D Canvas, 1920x1080, 24 fps, 22 seconds).
+- **Language**: Hebrew (RTL speech bubbles & captions).
+- **Audio**: Upbeat comedic restaurant pizzicato/jazz + synced Foley SFX (glass clink, footsteps, cloche reveal, dramatic sting, chair scrape, comedic rimshot).
 
 ## Acts
-1. **0.0s - 6.0s | Blueprint Grid & Foundation**: Deep blueprint field (`#060d18`), coordinate reticles, isometric base grid snaps in, core citadel foundation drops with spring physics. Title: `BASE BUILDER // ONLINE`.
-2. **6.0s - 12.0s | Modular Construction**: 15 isometric structures (towers, energy conduits, perimeter walls, command spire) extrude in choreographed waves with neon cyan & amber highlights.
-3. **12.0s - 18.0s | Territory & Server Sync**: Concentric territory shockwaves expand across the grid, animated data packets arc between nodes, rival cluster ping appears.
-4. **18.0s - 24.0s | Citadel Finale**: Camera pulls back, full illuminated fortress pulses in harmony with the final chord, closing card: `BUILD · DEFEND · CONQUER`.
+1. **0.0s - 5.5s | חגיגת יום הולדת במסעדה**: 4 חברים יושבים סביב שולחן עם מפה משובצת, בלונים ושלט "יום הולדת שמח!". אחד מהם חובש כובע מסיבה.
+2. **5.5s - 11.0s | המלצרית מגיעה**: המלצרית נכנסת עם צלחת ענקית ומכסה כסוף, מניחה מול בעל השמחה ומרימה את המכסה ("בתיאבון!").
+3. **11.0s - 16.0s | הרגע של האמת**: זום דרמטי על הצלחת הענקית — באמצע יושבות 3 קציצות קטנטנות ותג מחיר של `80 ₪`.
+4. **16.0s - 22.0s | הפיצוץ והסיום**: הבחור קם מהכיסא בהלם וצועק: "3 קציצות ב-80 שקל? השתגעתם!". החברים קופאים במקום. מסך סיום: "וככה זה נגמר."
