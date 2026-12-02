@@ -6,6 +6,8 @@ PROJECT="$ROOT_DIR/film"
 LIB="${LEMO_OPUSCAR_HOME:-$HOME/lemo-opuscar}"
 WORKERS="${WORKERS:-2}"
 
+[ -d "$LIB/.bin" ] && export PATH="$LIB/.bin:$PATH"
+
 if [ ! -d "$LIB/core/render" ]; then
   echo "Lemo-Opuscar library not found at $LIB. Run ./run.sh first."
   exit 1

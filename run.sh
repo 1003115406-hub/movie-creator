@@ -26,7 +26,7 @@ fi
 ROOT_DIR="$(pwd -P)"
 
 echo "-> Checking system prerequisites..."
-for cmd in git node python3 ffmpeg; do
+for cmd in git node python3; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "Missing required tool: $cmd"
     exit 1
@@ -55,6 +55,32 @@ fi
 
 LIB="$(cd "$LIB" && pwd -P)"
 export LEMO_OPUSCAR_HOME="$LIB"
+export PATH="$LIB/.bin:$PATH"
+
+# Auto-install static ffmpeg if missing
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  OS=$(uname -s)
+  ARCH=$(uname -m)
+  if [ "$OS" = "Linux" ] && { [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "aarch64" ]; }; then
+    echo "-> ffmpeg not found; downloading static ffmpeg into $LIB/.bin..."
+    mkdir -p "$LIB/.bin"
+    FF_ARCH="amd64"
+    [ "$ARCH" = "aarch64" ] && FF_ARCH="arm64"
+    TMP_FF=$(mktemp -d)
+    curl -fsSL -o "$TMP_FF/ffmpeg.tar.xz" "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-${FF_ARCH}-static.tar.xz"
+    tar -xJf "$TMP_FF/ffmpeg.tar.xz" -C "$TMP_FF"
+    FF_DIR=$(find "$TMP_FF" -maxdepth 1 -type d -name 'ffmpeg-*' | head -n 1)
+    cp "$FF_DIR/ffmpeg" "$FF_DIR/ffprobe" "$LIB/.bin/"
+    chmod +x "$LIB/.bin/ffmpeg" "$LIB/.bin/ffprobe"
+    rm -rf "$TMP_FF"
+  elif [ "$OS" = "Darwin" ] && command -v brew >/dev/null 2>&1; then
+    echo "-> Installing ffmpeg via Homebrew..."
+    brew install ffmpeg
+  else
+    echo "Missing required tool: ffmpeg. Please install ffmpeg and re-run."
+    exit 1
+  fi
+fi
 
 sig() { cat "$@" 2>/dev/null | cksum | cut -d' ' -f1; }
 
