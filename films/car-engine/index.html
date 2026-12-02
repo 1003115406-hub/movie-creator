@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>איך עובד מנוע של רכב - Lemo-Opuscar</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #070d17;
+    }
+    canvas {
+      display: block;
+      width: 1920px;
+      height: 1080px;
+    }
+  </style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+import {
+  clamp, lerp, seg, eo, eio, spring, mulberry, env, track
+} from '/core/lib.js';
+
+const W = 1920, H = 1080;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+window.DUR = 28;
+
+// Engine geometry (center of crankshaft = (640, 790))
+const CX = 640, CY = 790;
+const CRANK_R = 92;
+const ROD_L = 250;
+const PISTON_W = 210;
+const PISTON_H = 105;
+const CYL_TOP = 260;
+
+// Crank angle in degrees over [0..720] for Acts 2-5, then fast spin in Act 6
+const angleTrack = track([
+  [0.0,  [0]],
+  [4.5,  [0]],
+  [9.5,  [180]],
+  [14.5, [360]],
+  [19.5, [540]],
+  [24.0, [720]],
+  [28.0, [2160]],
+]);
+
+const STROKES = [
+  { id: 's1', title: '1. יניקה (Intake)',      desc: 'שסתום היניקה נפתח — אוויר ודלק נשאבים פנימה', t0: 4.5,  t1: 9.5,  col: '#38bdf8' },
+  { id: 's2', title: '2. דחיסה (Compression)', desc: 'השסתומים סגורים — הבוכנה דוחסת ומחממת את התערובת', t0: 9.5,  t1: 14.5, col: '#f59e0b' },
+  { id: 's3', title: '3. עבודה (Power)',       desc: 'המצת יורה ניצוץ — הבעירה דוחפת את הבוכנה בעוצמה', t0: 14.5, t1: 19.5, col: '#ef4444' },
+  { id: 's4', title: '4. פליטה (Exhaust)',     desc: 'שסתום הפליטה נפתח — הגזים השרופים נדחפים החוצה', t0: 19.5, t1: 24.0, col: '#94a3b8' },
+];
+
+const rand = mulberry32Wrap(101);
+function mulberry32Wrap(seed) { return mulberry(seed); }
+const PARTICLES = Array.from({ length: 42 }, () => ({
+  u: rand(),
+  v: rand(),
+  r: 4 + rand() * 6,
+  ph: rand() * Math.PI * 2,
+}));
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawSparkBolt(x, y, intensity) {
+  if (intensity <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha = intensity;
+  ctx.strokeStyle = '#fef08a';
+  ctx.shadowColor = '#38bdf8';
+  ctx.shadowBlur = 24;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x - 14, y + 18);
+  ctx.lineTo(x + 12, y + 32);
+  ctx.lineTo(x - 8, y + 54);
+  ctx.stroke();
+
+  const flash = ctx.createRadialGradient(x, y + 36, 4, x, y + 36, 130 * intensity);
+  flash.addColorStop(0, 'rgba(255, 251, 235, 0.95)');
+  flash.addColorStop(0.4, 'rgba(251, 146, 60, 0.7)');
+  flash.addColorStop(1, 'rgba(239, 68, 68, 0)');
+  ctx.fillStyle = flash;
+  ctx.beginPath();
+  ctx.arc(x, y + 36, 130 * intensity, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawValve(x, baseY, openAmt, color) {
+  ctx.save();
+  const drop = openAmt * 28;
+  // Stem
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(x, baseY - 85 + drop);
+  ctx.lineTo(x, baseY + drop);
+  ctx.stroke();
+  // Head
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x - 28, baseY + drop);
+  ctx.lineTo(x + 28, baseY + drop);
+  ctx.lineTo(x + 12, baseY - 12 + drop);
+  ctx.lineTo(x - 12, baseY - 12 + drop);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+window.TEXTS = function activeTexts(t) {
+  const list = [];
+  if (t >= 0.3 && t <= 4.3) {
+    list.push({ id: 'intro-h', text: 'מנוע בעירה פנימית (4 פעימות)', x0: 960, y0: 150, x1: 1820, y1: 240 });
+    list.push({ id: 'intro-s', text: 'מבנה הצילינדר, הבוכנה וגל הארכובה', x0: 960, y0: 255, x1: 1820, y1: 325 });
+  }
+  for (const st of STROKES) {
+    if (t >= st.t0 + 0.15 && t <= st.t1 - 0.15) {
+      list.push({ id: `${st.id}-t`, text: st.title, x0: 960, y0: 150, x1: 1820, y1: 240 });
+      list.push({ id: `${st.id}-d`, text: st.desc,  x0: 960, y0: 255, x1: 1820, y1: 350 });
+    }
+  }
+  if (t >= 24.1 && t <= 27.8) {
+    list.push({ id: 'end-t', text: 'מחזור רציף · תנועה סיבובית', x0: 960, y0: 150, x1: 1820, y1: 240 });
+    list.push({ id: 'end-s', text: 'בעירה הופכת לכוח שמניע את הגלגלים', x0: 960, y0: 255, x1: 1820, y1: 340 });
+  }
+  return list;
+};
+
+window.render = function render(t) {
+  // 1. Blueprint dark background
+  const bg = ctx.createRadialGradient(W * 0.4, H * 0.5, 80, W * 0.5, H * 0.5, W * 0.75);
+  bg.addColorStop(0, '#0f1c30');
+  bg.addColorStop(1, '#050a12');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.restore();
+
+  // 2. Compute exact slider-crank kinematics
+  const deg = angleTrack(t)[0];
+  const cyc = ((deg % 720) + 720) % 720; // [0..720)
+  const rad = (deg * Math.PI) / 180;
+
+  // Crankpin position (top dead center at deg=0 -> crankpin at (CX, CY - CRANK_R))
+  const pinX = CX + CRANK_R * Math.sin(rad);
+  const pinY = CY - CRANK_R * Math.cos(rad);
+
+  // Piston wrist pin Y: pinY - sqrt(ROD_L^2 - (pinX - CX)^2)
+  const dx = pinX - CX;
+  const wristY = pinY - Math.sqrt(ROD_L * ROD_L - dx * dx);
+  const pistonTopY = wristY - PISTON_H * 0.52;
+
+  // Valve lift profiles
+  const intakeOpen = (cyc >= 0 && cyc <= 180) ? Math.sin((cyc / 180) * Math.PI) : 0;
+  const exhaustOpen = (cyc >= 540 && cyc <= 720) ? Math.sin(((cyc - 540) / 180) * Math.PI) : 0;
+
+  // Chamber gas color & pressure
+  let gasCol = 'rgba(56, 189, 248, 0.14)';
+  if (cyc < 180) {
+    gasCol = `rgba(56, 189, 248, ${(0.18 + 0.18 * Math.sin((cyc / 180) * Math.PI)).toFixed(3)})`;
+  } else if (cyc < 360) {
+    const p = (cyc - 180) / 180;
+    const r = Math.round(lerp(56, 245, p));
+    const g = Math.round(lerp(189, 158, p));
+    const b = Math.round(lerp(248, 11, p));
+    gasCol = `rgba(${r}, ${g}, ${b}, ${(0.22 + 0.38 * p).toFixed(3)})`;
+  } else if (cyc < 540) {
+    const p = (cyc - 360) / 180;
+    gasCol = `rgba(239, 68, 68, ${(0.65 * (1 - p * 0.65)).toFixed(3)})`;
+  } else {
+    const p = (cyc - 540) / 180;
+    gasCol = `rgba(148, 163, 184, ${(0.35 * (1 - p * 0.7)).toFixed(3)})`;
+  }
+
+  // 3. Draw Engine Cutaway on the Left Half (around CX = 640)
+  // Intake & Exhaust Ports
+  ctx.save();
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 6;
+  // Intake manifold (left)
+  ctx.beginPath();
+  ctx.moveTo(310, 210); ctx.lineTo(575, 210); ctx.lineTo(575, 275); ctx.lineTo(310, 275);
+  ctx.stroke();
+  ctx.fillRect(310, 213, 265, 59);
+  // Exhaust manifold (right)
+  ctx.beginPath();
+  ctx.moveTo(705, 210); ctx.lineTo(960, 210); ctx.lineTo(960, 275); ctx.lineTo(705, 275);
+  ctx.stroke();
+  ctx.fillRect(705, 213, 255, 59);
+
+  // Cylinder walls
+  const cylLeft = CX - PISTON_W / 2 - 14;
+  const cylRight = CX + PISTON_W / 2 + 14;
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(cylLeft - 24, CYL_TOP - 20, 24, 420);
+  ctx.fillRect(cylRight, CYL_TOP - 20, 24, 420);
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(cylLeft - 24, CYL_TOP - 20, 24, 420);
+  ctx.strokeRect(cylRight, CYL_TOP - 20, 24, 420);
+
+  // Cylinder head roof
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(cylLeft - 24, CYL_TOP - 55, (cylRight - cylLeft) + 48, 55);
+  ctx.strokeRect(cylLeft - 24, CYL_TOP - 55, (cylRight - cylLeft) + 48, 55);
+
+  // Combustion chamber gas fill
+  const chamberH = Math.max(8, pistonTopY - CYL_TOP);
+  ctx.fillStyle = gasCol;
+  ctx.fillRect(cylLeft, CYL_TOP, cylRight - cylLeft, chamberH);
+
+  // Gas / Smoke Particles inside chamber
+  for (const pt of PARTICLES) {
+    const px = lerp(cylLeft + 16, cylRight - 16, pt.u);
+    const py = lerp(CYL_TOP + 14, pistonTopY - 10, pt.v);
+    if (py < pistonTopY - 6) {
+      ctx.fillStyle = cyc < 180 ? 'rgba(125, 211, 252, 0.7)'
+        : cyc < 360 ? 'rgba(253, 224, 71, 0.75)'
+        : cyc < 540 ? 'rgba(254, 215, 170, 0.85)'
+        : 'rgba(203, 213, 225, 0.55)';
+      ctx.beginPath();
+      ctx.arc(px + Math.sin(t * 6 + pt.ph) * 6, py, pt.r * (cyc >= 180 && cyc < 360 ? 0.8 : 1), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Valves & Spark Plug
+  drawValve(CX - 62, CYL_TOP, intakeOpen, '#38bdf8');
+  drawValve(CX + 62, CYL_TOP, exhaustOpen, '#94a3b8');
+
+  // Spark plug center
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(CX - 10, CYL_TOP - 90, 20, 96);
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(CX - 10, CYL_TOP - 90, 20, 96);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(CX - 6, CYL_TOP - 98, 12, 12);
+
+  // Spark flash near TDC (355..405 deg)
+  const sparkI = (cyc >= 352 && cyc <= 415) ? Math.sin(((cyc - 352) / 63) * Math.PI) : 0;
+  drawSparkBolt(CX, CYL_TOP + 6, sparkI);
+
+  // Crankcase circle
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(CX, CY, CRANK_R + 36, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Connecting Rod
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 22;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(CX, wristY);
+  ctx.lineTo(pinX, pinY);
+  ctx.stroke();
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 10;
+  ctx.stroke();
+
+  // Crankshaft arm & counterweight
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 26;
+  ctx.beginPath();
+  ctx.moveTo(CX, CY);
+  ctx.lineTo(pinX, pinY);
+  ctx.stroke();
+
+  // Crank center & crankpin bearings
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath(); ctx.arc(CX, CY, 22, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath(); ctx.arc(pinX, pinY, 14, 0, Math.PI * 2); ctx.fill();
+
+  // Piston
+  ctx.fillStyle = '#cbd5e1';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 4;
+  roundRect(CX - PISTON_W / 2, pistonTopY, PISTON_W, PISTON_H, 10);
+  ctx.fill();
+  ctx.stroke();
+  // Piston rings
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(CX - PISTON_W / 2 + 6, pistonTopY + 18); ctx.lineTo(CX + PISTON_W / 2 - 6, pistonTopY + 18);
+  ctx.moveTo(CX - PISTON_W / 2 + 6, pistonTopY + 32); ctx.lineTo(CX + PISTON_W / 2 - 6, pistonTopY + 32);
+  ctx.stroke();
+  // Wrist pin
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath(); ctx.arc(CX, wristY, 13, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // 4. Part Labels on Intro (0 - 4.5s)
+  if (t < 4.5) {
+    ctx.save();
+    ctx.globalAlpha = env(t, 0.4, 4.4, 0.35, 0.35);
+    ctx.direction = 'rtl';
+    ctx.font = 'bold 24px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillStyle = '#bae6fd';
+    const labels = [
+      ['שסתום יניקה', 390, 190],
+      ['מצת (פלאג)', 640, 145],
+      ['שסתום פליטה', 890, 190],
+      ['בוכנה', 840, wristY],
+      ['גל ארכובה', 820, CY],
+    ];
+    for (const [txt, lx, ly] of labels) {
+      ctx.textAlign = 'center';
+      ctx.fillText(txt, lx, ly);
+    }
+    ctx.restore();
+  }
+
+  // 5. Right-Side Information Panel (x = 1020..1820)
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+  ctx.lineWidth = 2.5;
+  roundRect(1020, 120, 820, 840, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  // Active header & description
+  let head = 'מנוע בעירה פנימית (4 פעימות)';
+  let sub = 'מבנה הצילינדר, הבוכנה וגל הארכובה';
+  let accent = '#38bdf8';
+
+  for (const st of STROKES) {
+    if (t >= st.t0 && t < st.t1) {
+      head = st.title;
+      sub = st.desc;
+      accent = st.col;
+    }
+  }
+  if (t >= 24.0) {
+    head = 'מחזור רציף · תנועה סיבובית';
+    sub = 'בעירה הופכת לכוח שמניע את הגלגלים';
+    accent = '#34d399';
+  }
+
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = accent;
+  ctx.font = 'bold 46px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(head, 1790, 210);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 28px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(sub, 1790, 285);
+
+  // 4-Stroke Progress Cards
+  STROKES.forEach((st, idx) => {
+    const cy = 400 + idx * 104;
+    const isActive = t >= st.t0 && t < st.t1 || (t >= 24.0 && Math.floor(cyc / 180) === idx);
+    ctx.fillStyle = isActive ? st.col : 'rgba(30, 41, 59, 0.7)';
+    ctx.strokeStyle = isActive ? '#ffffff' : 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = isActive ? 3 : 1.5;
+    roundRect(1065, cy, 730, 82, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = isActive ? '#050a12' : '#cbd5e1';
+    ctx.font = 'bold 30px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText(st.title, 1765, cy + 50);
+  });
+
+  // Live Telemetry Footer inside Right Panel
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 26px "DejaVu Sans Mono", monospace';
+  const rpm = t < 4.5 ? 0 : t < 24.0 ? 120 : Math.round(lerp(120, 3200, eo(seg(t, 24.0, 27.5))));
+  ctx.fillText(`CRANK ANGLE: ${Math.round(cyc)}°   |   RPM: ${rpm}`, 1070, 890);
+
+  // Progress bar
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+  roundRect(1070, 916, 720, 12, 6);
+  ctx.fill();
+  ctx.fillStyle = accent;
+  roundRect(1070, 916, 720 * clamp(t / window.DUR, 0, 1), 12, 6);
+  ctx.fill();
+  ctx.restore();
+};
+
+window.READY = true;
+</script>
+</body>
+</html>
