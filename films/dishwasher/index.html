@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>איך עובד מדיח כלים - Lemo-Opuscar</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #070d17;
+    }
+    canvas {
+      display: block;
+      width: 1920px;
+      height: 1080px;
+    }
+  </style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+import {
+  clamp, lerp, seg, eo, mulberry, env
+} from '/core/lib.js';
+
+const W = 1920, H = 1080;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+window.DUR = 26;
+
+const STAGES = [
+  { id: 'st1', title: '1. מילוי וחימום (Fill & Heat)', desc: 'מים ממלאים את התחתית, גוף החימום מעלה ל-65°C והסבון משתחרר', t0: 4.5,  t1: 9.5,  col: '#f59e0b' },
+  { id: 'st2', title: '2. התזה בלחץ (Spray Wash)',     desc: 'המשאבה מסובבת את זרועות ההתזה ומנקה את הכלים בזרמי מים',      t0: 9.5,  t1: 16.0, col: '#38bdf8' },
+  { id: 'st3', title: '3. ניקוז ושטיפה (Drain & Rinse)', desc: 'המים המלוכלכים נשאבים החוצה והכלים נשטפים במים נקיים',        t0: 16.0, t1: 21.0, col: '#818cf8' },
+  { id: 'st4', title: '4. ייבוש באדים (Thermal Dry)',    desc: 'החום מאדה את הטיפות — הכלים יוצאים נקיים, מבריקים ויבשים',     t0: 21.0, t1: 26.0, col: '#34d399' },
+];
+
+const rand = mulberry(77);
+const DROPS = Array.from({ length: 48 }, () => ({
+  u: rand(),
+  v: rand(),
+  spd: 0.8 + rand() * 0.8,
+  ph: rand() * Math.PI * 2,
+}));
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawDish(x, y, kind, dirtAmt, sparkleAmt) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (kind === 'plate') {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(0, 0, 14, 48, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, 0, 7, 32, 0, 0, Math.PI * 2); ctx.stroke();
+    if (dirtAmt > 0.02) {
+      ctx.fillStyle = `rgba(146, 64, 14, ${dirtAmt.toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(-2, -12, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(3, 14, 5, 0, Math.PI * 2); ctx.fill();
+    }
+  } else {
+    // Cup / Bowl
+    ctx.fillStyle = '#bae6fd';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    roundRect(-22, -26, 44, 52, 8);
+    ctx.fill();
+    ctx.stroke();
+    if (dirtAmt > 0.02) {
+      ctx.fillStyle = `rgba(146, 64, 14, ${dirtAmt.toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(0, 4, 8, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (sparkleAmt > 0.05) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${sparkleAmt.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(8, -32, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSprayArm(cx, cy, width, spinAngle, spraying) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const foreshorten = Math.cos(spinAngle); // Simulates 3D rotation in cutaway!
+  const armW = width * (0.35 + 0.65 * Math.abs(foreshorten));
+
+  // Spray jets shooting up & down
+  if (spraying) {
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+    ctx.lineWidth = 3;
+    for (let i = -3; i <= 3; i++) {
+      if (i === 0) continue;
+      const jx = (i / 3) * (armW * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(jx, -6);
+      ctx.lineTo(jx * 1.15, -135);
+      ctx.stroke();
+    }
+  }
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3;
+  roundRect(-armW / 2, -9, armW, 18, 9);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(0, 0, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+window.TEXTS = function activeTexts(t) {
+  const list = [];
+  if (t >= 0.3 && t <= 4.3) {
+    list.push({ id: 'intro-h', text: 'איך עובד מדיח כלים?', x0: 960, y0: 150, x1: 1820, y1: 240 });
+    list.push({ id: 'intro-s', text: 'מבט חתך על המערכת ההידראולית והתרמית', x0: 960, y0: 255, x1: 1820, y1: 325 });
+  }
+  for (const st of STAGES) {
+    if (t >= st.t0 + 0.15 && t <= st.t1 - 0.15) {
+      list.push({ id: `${st.id}-t`, text: st.title, x0: 960, y0: 150, x1: 1820, y1: 240 });
+      list.push({ id: `${st.id}-d`, text: st.desc,  x0: 960, y0: 255, x1: 1820, y1: 350 });
+    }
+  }
+  return list;
+};
+
+window.render = function render(t) {
+  // Background
+  const bg = ctx.createRadialGradient(W * 0.4, H * 0.5, 80, W * 0.5, H * 0.5, W * 0.75);
+  bg.addColorStop(0, '#0f1c30');
+  bg.addColorStop(1, '#050a12');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.restore();
+
+  // Dishwasher Cutaway Chassis (x: 180..880, y: 140..940)
+  const BX = 180, BY = 140, BW = 700, BH = 800;
+  ctx.save();
+  ctx.fillStyle = '#1e293b';
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 6;
+  roundRect(BX, BY, BW, BH, 26);
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner Tub
+  const TX = BX + 36, TY = BY + 36, TW = BW - 72, TH = 580;
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 4;
+  roundRect(TX, TY, TW, TH, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  // Water level in sump
+  let waterH = 0;
+  if (t >= 4.5 && t < 16.0) {
+    waterH = lerp(0, 88, eo(seg(t, 4.5, 7.2)));
+  } else if (t >= 16.0 && t < 18.8) {
+    waterH = lerp(88, 10, eo(seg(t, 16.0, 18.5)));
+  } else if (t >= 18.8 && t < 21.0) {
+    waterH = lerp(10, 45, Math.sin(seg(t, 18.8, 21.0) * Math.PI));
+  }
+
+  if (waterH > 1) {
+    const wy = TY + TH - waterH;
+    ctx.fillStyle = t >= 18.5 ? 'rgba(125, 211, 252, 0.55)' : 'rgba(56, 189, 248, 0.45)';
+    ctx.fillRect(TX + 4, wy, TW - 8, waterH - 4);
+  }
+
+  // Heating Element Coil at bottom of tub
+  const heatGlow = (t >= 5.5 && t < 10.5)
+    ? Math.sin(seg(t, 5.5, 10.5) * Math.PI)
+    : (t >= 21.0 ? 0.65 : 0);
+  ctx.strokeStyle = heatGlow > 0.1
+    ? `rgb(${Math.round(lerp(100, 249, heatGlow))}, ${Math.round(lerp(116, 115, heatGlow))}, ${Math.round(lerp(139, 22, heatGlow))})`
+    : '#64748b';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(TX + 80, TY + TH - 28);
+  ctx.lineTo(TX + TW - 80, TY + TH - 28);
+  ctx.stroke();
+
+  // Bottom Sump, Water Pump & Drain Pipe (y = TY + TH .. BY + BH)
+  ctx.fillStyle = '#334155';
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 4;
+  roundRect(455, TY + TH + 18, 150, 95, 16); // Main Pump
+  ctx.fill();
+  ctx.stroke();
+
+  // Vertical water feed pipe up the back/center
+  const pumping = (t >= 9.5 && t < 16.0) || (t >= 19.2 && t < 20.6);
+  ctx.fillStyle = pumping ? '#38bdf8' : '#334155';
+  ctx.fillRect(520, TY + 190, 20, TH - 172);
+
+  // Drain pipe to the left
+  const draining = t >= 16.0 && t < 18.8;
+  ctx.strokeStyle = draining ? '#818cf8' : '#475569';
+  ctx.lineWidth = 18;
+  ctx.beginPath();
+  ctx.moveTo(455, TY + TH + 66);
+  ctx.lineTo(130, TY + TH + 66);
+  ctx.stroke();
+
+  // Dish Racks (Upper & Lower)
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(TX + 30, TY + 180); ctx.lineTo(TX + TW - 30, TY + 180); // Upper rack
+  ctx.moveTo(TX + 30, TY + 420); ctx.lineTo(TX + TW - 30, TY + 420); // Lower rack
+  ctx.stroke();
+
+  // Dirt washes away smoothly during 9.5s -> 15.5s
+  const dirtAmt = t < 9.5 ? 0.9 : t < 15.5 ? lerp(0.9, 0, eo(seg(t, 9.5, 15.5))) : 0;
+  const sparkleAmt = t >= 21.0 ? 0.6 + 0.4 * Math.sin(t * 5) : 0;
+
+  // Upper rack cups
+  for (const dx of [310, 410, 650, 750]) {
+    drawDish(dx, TY + 146, 'cup', dirtAmt, sparkleAmt);
+  }
+  // Lower rack plates
+  for (const dx of [290, 355, 420, 640, 705, 770]) {
+    drawDish(dx, TY + 372, 'plate', dirtAmt, sparkleAmt);
+  }
+
+  // Detergent Dispenser on left inner wall (opens at 7.0s)
+  const soapOpen = t >= 7.0 ? eo(seg(t, 7.0, 7.6)) : 0;
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(TX + 12, TY + 240, 18, 56);
+  if (soapOpen > 0.1 && t < 11.0) {
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(TX + 38 + soapOpen * 25, TY + 275 + soapOpen * 180, 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Upper & Lower Spray Arms
+  const spin = pumping ? t * 7.5 : 0;
+  drawSprayArm(530, TY + 215, 360, spin, pumping);
+  drawSprayArm(530, TY + 455, 430, spin + 0.8, pumping);
+
+  // Ambient Water Droplets during Wash
+  if (pumping) {
+    for (const d of DROPS) {
+      const py = TY + 60 + ((d.v + t * d.spd) % 1) * (TH - 120);
+      const px = TX + 40 + d.u * (TW - 80) + Math.sin(t * 8 + d.ph) * 10;
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.7)';
+      ctx.beginPath();
+      ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Rising Steam during Thermal Dry (21.0s - 26.0s)
+  if (t >= 21.0) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 5; i++) {
+      const sx = TX + 110 + i * 100;
+      const sy = TY + 380 - ((t - 21.0) * 60 + i * 35) % 300;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(sx + 18, sy - 24, sx, sy - 48);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Intro Component Labels (0 - 4.5s)
+  if (t < 4.5) {
+    ctx.save();
+    ctx.globalAlpha = env(t, 0.4, 4.4, 0.35, 0.35);
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 24px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillText('זרועות התזה', 530, TY + 250);
+    ctx.fillText('גוף חימום', 530, TY + TH - 46);
+    ctx.fillText('משאבה', 530, TY + TH + 74);
+    ctx.restore();
+  }
+
+  // Right-Side Info Panel
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+  ctx.lineWidth = 2.5;
+  roundRect(1020, 120, 820, 840, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  let head = 'איך עובד מדיח כלים?';
+  let sub = 'מבט חתך על המערכת ההידראולית והתרמית';
+  let accent = '#38bdf8';
+
+  for (const st of STAGES) {
+    if (t >= st.t0 && t < st.t1) {
+      head = st.title;
+      sub = st.desc;
+      accent = st.col;
+    }
+  }
+
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = accent;
+  ctx.font = 'bold 44px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(head, 1790, 210);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 26px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(sub, 1790, 285);
+
+  STAGES.forEach((st, idx) => {
+    const cy = 400 + idx * 104;
+    const isActive = t >= st.t0 && t < st.t1;
+    ctx.fillStyle = isActive ? st.col : 'rgba(30, 41, 59, 0.7)';
+    ctx.strokeStyle = isActive ? '#ffffff' : 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = isActive ? 3 : 1.5;
+    roundRect(1065, cy, 730, 82, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = isActive ? '#050a12' : '#cbd5e1';
+    ctx.font = 'bold 30px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText(st.title, 1765, cy + 50);
+  });
+
+  // Live Temp & Pressure Telemetry
+  const temp = t < 4.5 ? 20
+    : t < 9.5 ? Math.round(lerp(20, 65, eo(seg(t, 4.5, 9.0))))
+    : t < 21.0 ? 65
+    : Math.round(lerp(65, 50, eo(seg(t, 21.0, 26.0))));
+  const bar = pumping ? '2.4 BAR' : '0.0 BAR';
+
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 26px "DejaVu Sans Mono", monospace';
+  ctx.fillText(`WATER TEMP: ${temp}°C   |   SPRAY: ${bar}`, 1070, 890);
+
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+  roundRect(1070, 916, 720, 12, 6);
+  ctx.fill();
+  ctx.fillStyle = accent;
+  roundRect(1070, 916, 720 * clamp(t / window.DUR, 0, 1), 12, 6);
+  ctx.fill();
+  ctx.restore();
+};
+
+window.READY = true;
+</script>
+</body>
+</html>
