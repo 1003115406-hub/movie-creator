@@ -10,6 +10,7 @@ on:
   push:
     paths:
       - 'films/**'
+      - 'tools/**'
       - 'build.sh'
       - 'run.sh'
 
@@ -46,6 +47,9 @@ jobs:
           echo "film=$FILM" >> "$GITHUB_OUTPUT"
 
       - name: Render movie
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
         run: WORKERS=2 bash run.sh "${{ steps.pick.outputs.film }}"
 
       - name: Upload artifact
