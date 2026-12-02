@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>מור עלתה על יעל - Lemo-Opuscar</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #0f172a;
+    }
+    canvas {
+      display: block;
+      width: 1920px;
+      height: 1080px;
+    }
+  </style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+import {
+  clamp, lerp, seg, eo, spring, env, track
+} from '/core/lib.js';
+
+const W = 1920, H = 1080;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+window.DUR = 24;
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawBubble(cx, cy, w, h, tailX, tailY, text, bg = '#fffdf7', border = '#0f172a', textCol = '#0f172a', fontSize = 34) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  roundRect(cx - w / 2 + 7, cy - h / 2 + 7, w, h, 26);
+  ctx.fill();
+
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 5;
+  roundRect(cx - w / 2, cy - h / 2, w, h, 26);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(cx - 20, cy + h / 2 - 3);
+  ctx.lineTo(tailX, tailY);
+  ctx.lineTo(cx + 20, cy + h / 2 - 3);
+  ctx.closePath();
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(cx - 20, cy + h / 2 - 2);
+  ctx.lineTo(tailX, tailY);
+  ctx.lineTo(cx + 20, cy + h / 2 - 2);
+  ctx.stroke();
+
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = textCol;
+  ctx.font = `bold ${fontSize}px "DejaVu Sans", Arial, sans-serif`;
+  ctx.fillText(text, cx, cy);
+  ctx.restore();
+}
+
+function drawTeacher(x, y, shirtCol, hairCol, opts = {}) {
+  const {
+    glasses = false,
+    expr = 'smile', // 'smile', 'smirk', 'shock', 'confident'
+    armUp = 0,
+    scale = 1,
+    bun = false,
+  } = opts;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // Torso
+  ctx.fillStyle = shirtCol;
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 5;
+  roundRect(-52, -20, 104, 150, 26);
+  ctx.fill();
+  ctx.stroke();
+
+  // Collar
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath();
+  ctx.moveTo(-22, -20);
+  ctx.lineTo(0, 12);
+  ctx.lineTo(22, -20);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Arms
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.moveTo(-48, 12);
+  ctx.lineTo(-84, 58 - armUp * 85);
+  ctx.moveTo(48, 12);
+  ctx.lineTo(84, 58 - armUp * 85);
+  ctx.stroke();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#f6c79e';
+  ctx.beginPath();
+  ctx.moveTo(-48, 12);
+  ctx.lineTo(-84, 58 - armUp * 85);
+  ctx.moveTo(48, 12);
+  ctx.lineTo(84, 58 - armUp * 85);
+  ctx.stroke();
+
+  // Back hair
+  ctx.fillStyle = hairCol;
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 5;
+  if (bun) {
+    ctx.beginPath();
+    ctx.arc(0, -124, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    roundRect(-54, -95, 108, 105, 36);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Head
+  ctx.fillStyle = '#f6c79e';
+  ctx.beginPath();
+  ctx.arc(0, -72, 48, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Top hair
+  ctx.fillStyle = hairCol;
+  ctx.beginPath();
+  ctx.arc(0, -82, 49, Math.PI * 1.02, Math.PI * 1.98);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Eyes
+  if (expr === 'shock') {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-16, -74, 11, 0, Math.PI * 2);
+    ctx.arc(16, -74, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(-16, -74, 4.5, 0, Math.PI * 2);
+    ctx.arc(16, -74, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(-16, -74, 5.5, 0, Math.PI * 2);
+    ctx.arc(16, -74, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Eyebrows
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#0f172a';
+  ctx.beginPath();
+  if (expr === 'smirk') {
+    ctx.moveTo(-26, -92); ctx.lineTo(-8, -86);
+    ctx.moveTo(8, -86); ctx.lineTo(26, -92);
+  } else if (expr === 'confident') {
+    ctx.moveTo(-26, -88); ctx.lineTo(-8, -93);
+    ctx.moveTo(8, -93); ctx.lineTo(26, -88);
+  } else if (expr === 'shock') {
+    ctx.moveTo(-26, -96); ctx.lineTo(-8, -90);
+    ctx.moveTo(26, -96); ctx.lineTo(8, -90);
+  }
+  ctx.stroke();
+
+  // Glasses
+  if (glasses) {
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(-29, -86, 24, 20);
+    ctx.strokeRect(5, -86, 24, 20);
+    ctx.beginPath(); ctx.moveTo(-5, -76); ctx.lineTo(5, -76); ctx.stroke();
+  }
+
+  // Mouth
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  if (expr === 'shock') {
+    ctx.fillStyle = '#7f1d1d';
+    ctx.ellipse(0, -44, 13, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (expr === 'smirk') {
+    ctx.arc(4, -52, 16, 0.1 * Math.PI, 0.7 * Math.PI);
+    ctx.stroke();
+  } else {
+    ctx.arc(0, -52, 17, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawClassroom(t) {
+  // Bright classroom background
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#fef9c3');
+  bg.addColorStop(0.72, '#fde68a');
+  bg.addColorStop(0.73, '#b45309');
+  bg.addColorStop(1, '#78350f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Chalkboard
+  ctx.fillStyle = '#14532d';
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 14;
+  roundRect(440, 120, 1040, 380, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  ctx.font = 'bold 46px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText('שיעור לדוגמה · כיתה ו׳', 960, 230);
+
+  // Student desks silhouette in foreground
+  for (const dx of [320, 680, 1240, 1600]) {
+    ctx.fillStyle = '#92400e';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 4;
+    roundRect(dx - 85, 760, 170, 110, 12);
+    ctx.fill();
+    ctx.stroke();
+    // Student head
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(dx, 735, 34, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Yael (left-center, emerald shirt, glasses, sweet fake smile)
+  const yaelBob = Math.sin(t * 2.5) * 3;
+  drawTeacher(720, 585 + yaelBob, '#059669', '#451a03', { glasses: true, expr: 'smile', armUp: 0.35, scale: 1.1 });
+
+  // Mor (right-center, sky blue shirt, attentive)
+  drawTeacher(1200, 585, '#0284c7', '#1e293b', { glasses: false, expr: 'smile', scale: 1.1 });
+}
+
+function drawPrincipalOffice(t, morEnters = false) {
+  // Moody office background
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#1e1b4b');
+  bg.addColorStop(0.7, '#312e81');
+  bg.addColorStop(0.71, '#1e293b');
+  bg.addColorStop(1, '#0f172a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Spotlight cone over the desk
+  const spot = ctx.createRadialGradient(960, 440, 40, 960, 500, 560);
+  spot.addColorStop(0, 'rgba(253, 224, 71, 0.25)');
+  spot.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  ctx.fillStyle = spot;
+  ctx.fillRect(0, 0, W, H);
+
+  // Door on the left (Mor peeks or bursts in!)
+  ctx.fillStyle = '#475569';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 6;
+  ctx.fillRect(110, 210, 240, 550);
+  ctx.strokeRect(110, 210, 240, 550);
+
+  // Doorway hallway light
+  ctx.fillStyle = '#fef3c7';
+  const doorOpen = morEnters ? eo(seg(t, 18.0, 18.6)) : eo(seg(t, 12.2, 13.0)) * 0.55;
+  ctx.fillRect(116, 216, 228 * doorOpen, 538);
+
+  const isShocked = t >= 18.2;
+
+  // Principal (right-center, purple suit, bun)
+  drawTeacher(1260, 560, '#6d28d9', '#334155', {
+    bun: true,
+    expr: isShocked ? 'shock' : 'smirk',
+    scale: 1.12,
+  });
+
+  // Yael (center, emerald shirt, glasses)
+  drawTeacher(920, 565, '#059669', '#451a03', {
+    glasses: true,
+    expr: isShocked ? 'shock' : 'smirk',
+    scale: 1.08,
+  });
+
+  // Principal's Desk
+  ctx.fillStyle = '#78350f';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 6;
+  roundRect(740, 620, 720, 150, 18);
+  ctx.fill();
+  ctx.stroke();
+
+  // "Trap Report" paper on desk
+  ctx.fillStyle = '#f8fafc';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3;
+  ctx.fillRect(1020, 595, 150, 40);
+  ctx.strokeRect(1020, 595, 150, 40);
+
+  // Mor (peeking at 12.4-18.0, then stepping in at 18.0+)
+  if (t >= 12.2) {
+    const mx = morEnters
+      ? lerp(250, 460, eo(seg(t, 18.0, 18.7)))
+      : lerp(150, 255, eo(seg(t, 12.2, 13.1)));
+    drawTeacher(mx, 580, '#0284c7', '#1e293b', {
+      expr: morEnters ? 'confident' : 'shock',
+      armUp: morEnters ? 0.6 : 0,
+      scale: 1.08,
+    });
+
+    // Lightbulb / realization icon over Mor at 13.0s - 17.8s
+    if (!morEnters && t >= 13.0) {
+      const pop = clamp(spring((t - 13.0) * 3.5, 9, 0.45), 0, 1.1);
+      ctx.save();
+      ctx.translate(mx, 390);
+      ctx.scale(pop, pop);
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 30, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 36px "DejaVu Sans", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', 0, 2);
+      ctx.restore();
+    }
+  }
+}
+
+window.TEXTS = function activeTexts(t) {
+  const list = [];
+  if (t >= 0.5 && t <= 5.6) {
+    list.push({ id: 'cap-1', text: 'יעל ומור — שתי מורות באותו בית ספר', x0: 480, y0: 920, x1: 1440, y1: 1000 });
+  }
+  if (t >= 2.2 && t <= 5.8) {
+    list.push({ id: 'yael-invite', text: 'מור, בואי תצפי בשיעורים שלי!', x0: 440, y0: 250, x1: 1020, y1: 350 });
+  }
+  if (t >= 6.4 && t <= 11.6) {
+    list.push({ id: 'cap-2', text: 'מאחורי הקלעים: יעל זוממת עם המנהלת', x0: 480, y0: 920, x1: 1440, y1: 1000 });
+    list.push({ id: 'plot-say', text: 'נפיל את מור בפח!', x0: 840, y0: 240, x1: 1340, y1: 340 });
+  }
+  if (t >= 12.6 && t <= 17.6) {
+    list.push({ id: 'mor-realize', text: 'הן מנסות להפיל אותי בפח!', x0: 140, y0: 210, x1: 680, y1: 310 });
+  }
+  if (t >= 18.2 && t <= 23.6) {
+    list.push({ id: 'mor-twist', text: 'עליתי עלייך, יעל!', x0: 260, y0: 210, x1: 720, y1: 310 });
+    list.push({ id: 'cap-end', text: 'מור עלתה על יעל.', x0: 640, y0: 920, x1: 1280, y1: 1000 });
+  }
+  return list;
+};
+
+window.render = function render(t) {
+  if (t < 6.0) {
+    drawClassroom(t);
+  } else if (t < 18.0) {
+    drawPrincipalOffice(t, false);
+  } else {
+    drawPrincipalOffice(t, true);
+  }
+
+  // Captions & Speech Bubbles
+  if (t >= 0.5 && t <= 5.6) {
+    ctx.save();
+    ctx.globalAlpha = env(t, 0.5, 5.6, 0.35, 0.35);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    roundRect(460, 920, 1000, 82, 20);
+    ctx.fill();
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 36px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('יעל ומור — שתי מורות באותו בית ספר', W / 2, 962);
+    ctx.restore();
+  }
+
+  if (t >= 2.2 && t <= 5.8) {
+    ctx.save();
+    ctx.globalAlpha = env(t, 2.2, 5.8, 0.25, 0.25);
+    drawBubble(730, 300, 560, 94, 720, 415, 'מור, בואי תצפי בשיעורים שלי!', '#fffdf7', '#059669', '#0f172a', 34);
+    ctx.restore();
+  }
+
+  if (t >= 6.4 && t <= 11.6) {
+    ctx.save();
+    ctx.globalAlpha = env(t, 6.4, 11.6, 0.3, 0.3);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    roundRect(460, 920, 1000, 82, 20);
+    ctx.fill();
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fca5a5';
+    ctx.font = 'bold 36px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('מאחורי הקלעים: יעל זוממת עם המנהלת', W / 2, 962);
+
+    drawBubble(1090, 290, 440, 92, 1000, 405, 'נפיל את מור בפח!', '#fef2f2', '#dc2626', '#991b1b', 36);
+    ctx.restore();
+  }
+
+  if (t >= 12.6 && t <= 17.6) {
+    ctx.save();
+    ctx.globalAlpha = env(t, 12.6, 17.6, 0.25, 0.25);
+    drawBubble(420, 260, 520, 94, 280, 385, 'הן מנסות להפיל אותי בפח!', '#fef9c3', '#eab308', '#0f172a', 32);
+    ctx.restore();
+  }
+
+  if (t >= 18.2 && t <= 23.6) {
+    const pop = clamp(spring((t - 18.2) * 3.5, 9, 0.45), 0, 1);
+    ctx.save();
+    ctx.globalAlpha = env(t, 18.2, 23.6, 0.2, 0.35) * pop;
+    drawBubble(490, 260, 440, 96, 460, 390, 'עליתי עלייך, יעל!', '#dcfce7', '#16a34a', '#14532d', 36);
+
+    ctx.globalAlpha = env(t, 18.4, 23.6, 0.35, 0.35);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    roundRect(620, 916, 680, 86, 22);
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 42px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('מור עלתה על יעל.', W / 2, 960);
+    ctx.restore();
+  }
+};
+
+window.READY = true;
+</script>
+</body>
+</html>
