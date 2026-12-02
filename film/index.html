@@ -23,7 +23,7 @@
 <canvas id="c" width="1920" height="1080"></canvas>
 <script type="module">
 import {
-  clamp, lerp, seg, ss, eo, spring, mulberry32, env, track
+  clamp, lerp, seg, ss, eo, spring, mulberry, env, track
 } from '/core/lib.js';
 
 const W = 1920, H = 1080;
@@ -113,7 +113,7 @@ const camTrack = track([
   [24.0, [960, 570, 64]],
 ]);
 
-const rand = mulberry32(42);
+const rand = mulberry(42);
 const STARS = Array.from({ length: 70 }, () => ({
   x: rand() * W,
   y: rand() * H,
