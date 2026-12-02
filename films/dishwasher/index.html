@@ -33,10 +33,10 @@ const ctx = canvas.getContext('2d');
 window.DUR = 26;
 
 const STAGES = [
-  { id: 'st1', title: '1. מילוי וחימום (Fill & Heat)', desc: 'מים ממלאים את התחתית, גוף החימום מעלה ל-65°C והסבון משתחרר', t0: 4.5,  t1: 9.5,  col: '#f59e0b' },
-  { id: 'st2', title: '2. התזה בלחץ (Spray Wash)',     desc: 'המשאבה מסובבת את זרועות ההתזה ומנקה את הכלים בזרמי מים',      t0: 9.5,  t1: 16.0, col: '#38bdf8' },
-  { id: 'st3', title: '3. ניקוז ושטיפה (Drain & Rinse)', desc: 'המים המלוכלכים נשאבים החוצה והכלים נשטפים במים נקיים',        t0: 16.0, t1: 21.0, col: '#818cf8' },
-  { id: 'st4', title: '4. ייבוש באדים (Thermal Dry)',    desc: 'החום מאדה את הטיפות — הכלים יוצאים נקיים, מבריקים ויבשים',     t0: 21.0, t1: 26.0, col: '#34d399' },
+  { id: 'st1', title: '1. מילוי וחימום (Fill & Heat)', desc: 'המים מתחממים ל-65°C והסבון משתחרר',                        t0: 4.5,  t1: 9.5,  col: '#f59e0b' },
+  { id: 'st2', title: '2. התזה בלחץ (Spray Wash)',     desc: 'המשאבה מסובבת את הזרועות ומנקה את הכלים',                   t0: 9.5,  t1: 16.0, col: '#38bdf8' },
+  { id: 'st3', title: '3. ניקוז ושטיפה (Drain & Rinse)', desc: 'המים המלוכלכים נשאבים החוצה והכלים נשטפים',                t0: 16.0, t1: 21.0, col: '#818cf8' },
+  { id: 'st4', title: '4. ייבוש באדים (Thermal Dry)',    desc: 'החום מאדה את הטיפות — הכלים נקיים ויבשים',                 t0: 21.0, t1: 26.0, col: '#34d399' },
 ];
 
 const rand = mulberry(77);
@@ -78,7 +78,6 @@ function drawDish(x, y, kind, dirtAmt, sparkleAmt) {
       ctx.beginPath(); ctx.arc(3, 14, 5, 0, Math.PI * 2); ctx.fill();
     }
   } else {
-    // Cup / Bowl
     ctx.fillStyle = '#bae6fd';
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 3;
@@ -102,10 +101,9 @@ function drawDish(x, y, kind, dirtAmt, sparkleAmt) {
 function drawSprayArm(cx, cy, width, spinAngle, spraying) {
   ctx.save();
   ctx.translate(cx, cy);
-  const foreshorten = Math.cos(spinAngle); // Simulates 3D rotation in cutaway!
+  const foreshorten = Math.cos(spinAngle);
   const armW = width * (0.35 + 0.65 * Math.abs(foreshorten));
 
-  // Spray jets shooting up & down
   if (spraying) {
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
     ctx.lineWidth = 3;
@@ -150,7 +148,6 @@ window.TEXTS = function activeTexts(t) {
 };
 
 window.render = function render(t) {
-  // Background
   const bg = ctx.createRadialGradient(W * 0.4, H * 0.5, 80, W * 0.5, H * 0.5, W * 0.75);
   bg.addColorStop(0, '#0f1c30');
   bg.addColorStop(1, '#050a12');
@@ -164,7 +161,6 @@ window.render = function render(t) {
   for (let y = 0; y <= H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
   ctx.restore();
 
-  // Dishwasher Cutaway Chassis (x: 180..880, y: 140..940)
   const BX = 180, BY = 140, BW = 700, BH = 800;
   ctx.save();
   ctx.fillStyle = '#1e293b';
@@ -174,7 +170,6 @@ window.render = function render(t) {
   ctx.fill();
   ctx.stroke();
 
-  // Inner Tub
   const TX = BX + 36, TY = BY + 36, TW = BW - 72, TH = 580;
   ctx.fillStyle = '#0f172a';
   ctx.strokeStyle = '#475569';
@@ -183,7 +178,6 @@ window.render = function render(t) {
   ctx.fill();
   ctx.stroke();
 
-  // Water level in sump
   let waterH = 0;
   if (t >= 4.5 && t < 16.0) {
     waterH = lerp(0, 88, eo(seg(t, 4.5, 7.2)));
@@ -199,7 +193,6 @@ window.render = function render(t) {
     ctx.fillRect(TX + 4, wy, TW - 8, waterH - 4);
   }
 
-  // Heating Element Coil at bottom of tub
   const heatGlow = (t >= 5.5 && t < 10.5)
     ? Math.sin(seg(t, 5.5, 10.5) * Math.PI)
     : (t >= 21.0 ? 0.65 : 0);
@@ -213,20 +206,17 @@ window.render = function render(t) {
   ctx.lineTo(TX + TW - 80, TY + TH - 28);
   ctx.stroke();
 
-  // Bottom Sump, Water Pump & Drain Pipe (y = TY + TH .. BY + BH)
   ctx.fillStyle = '#334155';
   ctx.strokeStyle = '#64748b';
   ctx.lineWidth = 4;
-  roundRect(455, TY + TH + 18, 150, 95, 16); // Main Pump
+  roundRect(455, TY + TH + 18, 150, 95, 16);
   ctx.fill();
   ctx.stroke();
 
-  // Vertical water feed pipe up the back/center
   const pumping = (t >= 9.5 && t < 16.0) || (t >= 19.2 && t < 20.6);
   ctx.fillStyle = pumping ? '#38bdf8' : '#334155';
   ctx.fillRect(520, TY + 190, 20, TH - 172);
 
-  // Drain pipe to the left
   const draining = t >= 16.0 && t < 18.8;
   ctx.strokeStyle = draining ? '#818cf8' : '#475569';
   ctx.lineWidth = 18;
@@ -235,28 +225,23 @@ window.render = function render(t) {
   ctx.lineTo(130, TY + TH + 66);
   ctx.stroke();
 
-  // Dish Racks (Upper & Lower)
   ctx.strokeStyle = '#64748b';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(TX + 30, TY + 180); ctx.lineTo(TX + TW - 30, TY + 180); // Upper rack
-  ctx.moveTo(TX + 30, TY + 420); ctx.lineTo(TX + TW - 30, TY + 420); // Lower rack
+  ctx.moveTo(TX + 30, TY + 180); ctx.lineTo(TX + TW - 30, TY + 180);
+  ctx.moveTo(TX + 30, TY + 420); ctx.lineTo(TX + TW - 30, TY + 420);
   ctx.stroke();
 
-  // Dirt washes away smoothly during 9.5s -> 15.5s
   const dirtAmt = t < 9.5 ? 0.9 : t < 15.5 ? lerp(0.9, 0, eo(seg(t, 9.5, 15.5))) : 0;
   const sparkleAmt = t >= 21.0 ? 0.6 + 0.4 * Math.sin(t * 5) : 0;
 
-  // Upper rack cups
   for (const dx of [310, 410, 650, 750]) {
     drawDish(dx, TY + 146, 'cup', dirtAmt, sparkleAmt);
   }
-  // Lower rack plates
   for (const dx of [290, 355, 420, 640, 705, 770]) {
     drawDish(dx, TY + 372, 'plate', dirtAmt, sparkleAmt);
   }
 
-  // Detergent Dispenser on left inner wall (opens at 7.0s)
   const soapOpen = t >= 7.0 ? eo(seg(t, 7.0, 7.6)) : 0;
   ctx.fillStyle = '#cbd5e1';
   ctx.fillRect(TX + 12, TY + 240, 18, 56);
@@ -267,12 +252,10 @@ window.render = function render(t) {
     ctx.fill();
   }
 
-  // Upper & Lower Spray Arms
   const spin = pumping ? t * 7.5 : 0;
   drawSprayArm(530, TY + 215, 360, spin, pumping);
   drawSprayArm(530, TY + 455, 430, spin + 0.8, pumping);
 
-  // Ambient Water Droplets during Wash
   if (pumping) {
     for (const d of DROPS) {
       const py = TY + 60 + ((d.v + t * d.spd) % 1) * (TH - 120);
@@ -284,7 +267,6 @@ window.render = function render(t) {
     }
   }
 
-  // Rising Steam during Thermal Dry (21.0s - 26.0s)
   if (t >= 21.0) {
     ctx.save();
     ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
@@ -301,7 +283,6 @@ window.render = function render(t) {
   }
   ctx.restore();
 
-  // Intro Component Labels (0 - 4.5s)
   if (t < 4.5) {
     ctx.save();
     ctx.globalAlpha = env(t, 0.4, 4.4, 0.35, 0.35);
@@ -315,7 +296,6 @@ window.render = function render(t) {
     ctx.restore();
   }
 
-  // Right-Side Info Panel
   ctx.save();
   ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
   ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
@@ -363,7 +343,6 @@ window.render = function render(t) {
     ctx.fillText(st.title, 1765, cy + 50);
   });
 
-  // Live Temp & Pressure Telemetry
   const temp = t < 4.5 ? 20
     : t < 9.5 ? Math.round(lerp(20, 65, eo(seg(t, 4.5, 9.0))))
     : t < 21.0 ? 65

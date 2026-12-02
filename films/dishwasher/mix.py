@@ -27,7 +27,6 @@ def pulse(freq, dur=0.28, amp=0.18):
     return sfx.lp(sig * env, 1300) * amp
 
 
-# 1. Clean rhythmic tech pulse
 t_cur = 0.2
 step = 0
 notes = [196.00, 246.94, 293.66, 246.94]
@@ -36,22 +35,19 @@ while t_cur < 25.4:
     t_cur += 0.5
     step += 1
 
-# 2. Appliance Foley SFX
-sfx.add(music_buf, sfx.whoosh(1.2, 0.7), 4.7, gain=0.6, pan=-0.3)      # Water fill
-sfx.add(music_buf, sfx.click(1.2, 0.8), 7.0, gain=0.7, pan=-0.4)      # Soap latch opens
-# Spray wash rhythmic jets (9.5s - 15.8s)
+sfx.add(music_buf, sfx.whoosh(1.2, 0.7), 4.7, gain=0.6, pan=-0.3)
+sfx.add(music_buf, sfx.click(1.2, 0.8), 7.0, gain=0.7, pan=-0.4)
 for st in np.arange(9.6, 15.8, 0.75):
     sfx.add(music_buf, sfx.whoosh(0.55, 0.7), float(st), gain=0.55, pan=-0.25)
-sfx.add(music_buf, sfx.rumble(1.8, 0.65), 16.2, gain=0.55, pan=-0.3)   # Drain pump
-sfx.add(music_buf, sfx.ding(0.9), 24.5, gain=0.7, pan=0.0)            # Cycle complete chime
+sfx.add(music_buf, sfx.rumble(1.8, 0.65), 16.2, gain=0.55, pan=-0.3)
+sfx.add(music_buf, sfx.ding(0.9), 24.5, gain=0.7, pan=0.0)
 
-# 3. Hebrew Neural Voiceover (edge-tts)
 VOICE_LINES = [
-    (0.3,  "he-IL-AvriNeural", "+5%", "+0Hz", 0.15, "איך עובד מדיח כלים? בואו נציץ פנימה."),
-    (4.6,  "he-IL-AvriNeural", "+6%", "+0Hz", 0.15, "שלב ראשון — מילוי וחימום: המדיח ממלא מים, מחמם לשישים וחמש מעלות ומשחרר סבון."),
-    (9.7,  "he-IL-AvriNeural", "+6%", "+0Hz", 0.15, "שלב שני — התזה בלחץ: המשאבה מסובבת את הזרועות ומנקה את הכלים."),
-    (16.2, "he-IL-AvriNeural", "+6%", "+0Hz", 0.15, "שלב שלישי — ניקוז ושטיפה: המים המלוכלכים נשאבים החוצה והכלים נשטפים."),
-    (21.2, "he-IL-AvriNeural", "+4%", "+0Hz", 0.15, "שלב רביעי — ייבוש: החום מאדה את הטיפות, והכלים יוצאים נקיים ויבשים."),
+    (0.3,  "he-IL-AvriNeural", "+10%", "+0Hz", 0.15, "איך עובד מדיח כלים? בואו נציץ פנימה."),
+    (4.6,  "he-IL-AvriNeural", "+18%", "+0Hz", 0.15, "שלב ראשון — מילוי וחימום: המים מתחממים לשישים וחמש מעלות והסבון משתחרר."),
+    (9.7,  "he-IL-AvriNeural", "+14%", "+0Hz", 0.15, "שלב שני — התזה בלחץ: המשאבה מסובבת את הזרועות ומנקה את הכלים."),
+    (16.1, "he-IL-AvriNeural", "+14%", "+0Hz", 0.15, "שלב שלישי — ניקוז ושטיפה: המים המלוכלכים נשאבים החוצה והכלים נשטפים."),
+    (21.1, "he-IL-AvriNeural", "+16%", "+0Hz", 0.15, "שלב רביעי — ייבוש: החום מאדה את הטיפות, והכלים יוצאים נקיים."),
 ]
 
 duck = np.ones(N, dtype=np.float32)
