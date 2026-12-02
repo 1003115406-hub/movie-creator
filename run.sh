@@ -68,28 +68,36 @@ if ! command -v npm >/dev/null 2>&1; then
   chmod +x "$LIB/.bin/npm"
 fi
 
-# Auto-install static ffmpeg if missing
+# Auto-install ffmpeg if missing
 if ! command -v ffmpeg >/dev/null 2>&1; then
   OS=$(uname -s)
   ARCH=$(uname -m)
-  if [ "$OS" = "Linux" ] && { [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "aarch64" ]; }; then
-    echo "-> ffmpeg not found; downloading static ffmpeg into $LIB/.bin..."
-    FF_ARCH="amd64"
-    [ "$ARCH" = "aarch64" ] && FF_ARCH="arm64"
+  if [ "$OS" = "Linux" ] && command -v apt-get >/dev/null 2>&1; then
+    echo "-> Installing ffmpeg via apt-get..."
+    if [ "$(id -u)" -eq 0 ]; then
+      apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg
+    elif command -v sudo >/dev/null 2>&1; then
+      sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg
+    fi
+  fi
+
+  if ! command -v ffmpeg >/dev/null 2>&1 && [ "$OS" = "Linux" ] && { [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "aarch64" ]; }; then
+    echo "-> Downloading static ffmpeg into $LIB/.bin..."
+    FF_URL="https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz"
+    [ "$ARCH" = "aarch64" ] && FF_URL="https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linuxarm64-gpl.tar.xz"
     TMP_FF=$(mktemp -d)
-    curl -fsSL -o "$TMP_FF/ffmpeg.tar.xz" "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-${FF_ARCH}-static.tar.xz"
+    curl -fsSL -L -o "$TMP_FF/ffmpeg.tar.xz" "$FF_URL"
     tar -xJf "$TMP_FF/ffmpeg.tar.xz" -C "$TMP_FF"
-    FF_DIR=$(find "$TMP_FF" -maxdepth 1 -type d -name 'ffmpeg-*' | head -n 1)
-    cp "$FF_DIR/ffmpeg" "$FF_DIR/ffprobe" "$LIB/.bin/"
+    FF_BIN_DIR=$(find "$TMP_FF" -type f -name ffmpeg -exec dirname {} \; | head -n 1)
+    cp "$FF_BIN_DIR/ffmpeg" "$FF_BIN_DIR/ffprobe" "$LIB/.bin/"
     chmod +x "$LIB/.bin/ffmpeg" "$LIB/.bin/ffprobe"
     rm -rf "$TMP_FF"
-  elif [ "$OS" = "Darwin" ] && command -v brew >/dev/null 2>&1; then
+  elif ! command -v ffmpeg >/dev/null 2>&1 && [ "$OS" = "Darwin" ] && command -v brew >/dev/null 2>&1; then
     echo "-> Installing ffmpeg via Homebrew..."
     brew install ffmpeg
-  else
-    echo "Missing required tool: ffmpeg. Please install ffmpeg and re-run."
-    exit 1
   fi
+
+  command -v ffmpeg >/dev/null 2>&1 || { echo "Missing required tool: ffmpeg"; exit 1; }
 fi
 
 sig() { cat "$@" 2>/dev/null | cksum | cut -d' ' -f1; }
