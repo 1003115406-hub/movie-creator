@@ -163,15 +163,15 @@ sig() { cat "$@" 2>/dev/null | cksum | cut -d' ' -f1; }
     chmod +x .venv/bin/python
   fi
 
-  PY_SIG=$(sig requirements.txt)
+  PY_SIG="$(sig requirements.txt)-tts1"
   if [ "$(cat .venv/.lemo-core 2>/dev/null || true)" != "$PY_SIG" ]; then
-    echo "-> Installing Python core packages..."
+    echo "-> Installing Python core + voice TTS packages..."
     if command -v uv >/dev/null 2>&1; then
       UPY=.venv/bin/python
       [ -f .venv/Scripts/python.exe ] && UPY=.venv/Scripts/python.exe
-      uv pip install --quiet --python "$UPY" -r requirements.txt
+      uv pip install --quiet --python "$UPY" -r requirements.txt edge-tts
     else
-      .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements.txt
+      .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements.txt edge-tts
     fi
     echo "$PY_SIG" > .venv/.lemo-core
   fi
