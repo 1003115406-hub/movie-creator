@@ -106,6 +106,18 @@ sig() { cat "$@" 2>/dev/null | cksum | cut -d' ' -f1; }
   node node_modules/playwright-core/cli.js install chromium-headless-shell >/dev/null 2>&1 || \
     node node_modules/playwright-core/cli.js install chromium-headless-shell
 
+  # On Linux, ensure Chromium shared libraries (libnspr4, libatk-1.0, etc.) are installed
+  if [ "$(uname -s)" = "Linux" ]; then
+    if ! (ldconfig -p 2>/dev/null | grep -q libnspr4 && ldconfig -p 2>/dev/null | grep -q libatk-1.0); then
+      echo "-> Installing Playwright Chromium system libraries..."
+      if [ "$(id -u)" -eq 0 ]; then
+        node node_modules/playwright-core/cli.js install-deps chromium-headless-shell >/dev/null 2>&1 || true
+      elif command -v sudo >/dev/null 2>&1; then
+        sudo node node_modules/playwright-core/cli.js install-deps chromium-headless-shell >/dev/null 2>&1 || true
+      fi
+    fi
+  fi
+
   if [ ! -x .venv/bin/python ] && [ ! -f .venv/Scripts/python.exe ]; then
     echo "-> Creating Python virtual environment..."
     if command -v uv >/dev/null 2>&1; then
