@@ -30,7 +30,6 @@ def upright_bass(freq, dur=0.45, amp=0.36):
     return sfx.lp(sig * env, 500) * amp
 
 
-# 1. Playful restaurant pizzicato & walking bass (0.0s - 15.8s, stops abruptly on shock!)
 bass_line = [130.81, 164.81, 196.00, 174.61, 146.83, 174.61, 196.00, 164.81]
 mel_line = [523.25, 659.25, 587.33, 523.25, 440.00, 523.25, 587.33, 659.25]
 t_cur = 0.2
@@ -44,31 +43,25 @@ while t_cur < 15.6:
     t_cur += 0.45
     step += 1
 
-# 2. Act 1: Cheerful glass clink at birthday table
 sfx.add(buf, sfx.ding(0.65), 1.8, gain=0.4, pan=-0.3)
 sfx.add(buf, sfx.ding(0.55), 1.92, gain=0.35, pan=0.3)
 
-# 3. Act 2: Waitress footsteps + placing plate + lifting cloche
 for ft in [5.5, 5.9, 6.3, 6.7, 7.1, 7.5]:
     sfx.add(buf, sfx.step(0.65), ft, gain=0.6, pan=0.4)
-sfx.add(buf, sfx.clack(1.1, 0.7), 8.2, gain=0.75, pan=0.0)      # Plate placed
-sfx.add(buf, sfx.whoosh(0.45, 0.65), 9.0, gain=0.55, pan=0.0)   # Lid lifted
+sfx.add(buf, sfx.clack(1.1, 0.7), 8.2, gain=0.75, pan=0.0)
+sfx.add(buf, sfx.whoosh(0.45, 0.65), 9.0, gain=0.55, pan=0.0)
 
-# 4. Act 3: Dramatic zoom sting + 80 NIS price pop
 sfx.add(buf, sfx.thump(0.95, 58), 11.2, gain=0.95, pan=0.0)
 sfx.add(buf, sfx.pop(0.85), 11.6, gain=0.7, pan=0.2)
 
-# 5. Act 4: Record-scratch / chair scrape + shocked jump + comedic rimshot ending!
 sfx.add(buf, sfx.creak(0.9), 16.0, gain=0.85, pan=-0.2)
 sfx.add(buf, sfx.thump(0.9, 75), 16.1, gain=0.9, pan=0.0)
 sfx.add(buf, sfx.crash(0.6), 16.25, gain=0.55, pan=0.1)
 
-# Comedic rimshot ("ba-dum-tss") at 20.6s
 sfx.add(buf, sfx.clack(1.4, 0.7), 20.5, gain=0.7, pan=0.0)
 sfx.add(buf, sfx.thump(0.7, 95), 20.68, gain=0.75, pan=0.0)
 sfx.add(buf, sfx.ding(0.8), 20.88, gain=0.65, pan=0.25)
 
-# Master compress & limit
 out = np.zeros_like(buf)
 for ch in range(2):
     c = sfx.compress(buf[:, ch], thr=0.35, ratio=3.0)
