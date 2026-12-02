@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>Java Data Types - Lemo-Opuscar</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #090d16;
+    }
+    canvas {
+      display: block;
+      width: 1920px;
+      height: 1080px;
+    }
+  </style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+import {
+  clamp, lerp, seg, eo, spring, env
+} from '/core/lib.js';
+
+const W = 1920, H = 1080;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+window.DUR = 26;
+
+const TYPES = [
+  { name: 'int',     col: '#38bdf8', dark: '#0c4a6e', t0: 4.0,  t1: 8.0,  code: 'int age = 25;',          he: 'מספרים שלמים (ללא שבר)',          ex: ['-10', '0', '25', '4096'] },
+  { name: 'double',  col: '#34d399', dark: '#064e3b', t0: 8.0,  t1: 12.0, code: 'double price = 19.99;',  he: 'מספרים עשרוניים (עם נקודה)',       ex: ['3.14', '19.99', '-0.5'] },
+  { name: 'boolean', col: '#facc15', dark: '#713f12', t0: 12.0, t1: 16.0, code: 'boolean ok = true;',     he: 'אמת או שקר (true / false)',       ex: ['true', 'false'] },
+  { name: 'char',    col: '#f472b6', dark: '#831843', t0: 16.0, t1: 20.0, code: "char grade = 'A';",      he: "תו בודד בגרש בודד ('...')",      ex: ["'A'", "'א'", "'7'"] },
+  { name: 'String',  col: '#a78bfa', dark: '#4c1d95', t0: 20.0, t1: 26.0, code: 'String name = "Java";',  he: 'טקסט / מחרוזת בגרשיים ("...")',   ex: ['J', 'a', 'v', 'a'] },
+];
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawTopTabs(t) {
+  const tabW = 240, gap = 28;
+  const totalW = TYPES.length * tabW + (TYPES.length - 1) * gap;
+  const startX = (W - totalW) / 2;
+  const y = 56;
+
+  TYPES.forEach((tp, idx) => {
+    const x = startX + idx * (tabW + gap);
+    const active = t >= tp.t0 && t < tp.t1;
+    const pop = t < 4.0 ? clamp(spring((t - idx * 0.18) * 3.0, 9, 0.5), 0, 1) : 1;
+
+    ctx.save();
+    ctx.translate(x + tabW / 2, y + 32);
+    ctx.scale(pop, pop);
+    ctx.fillStyle = active ? tp.col : 'rgba(30, 41, 59, 0.85)';
+    ctx.strokeStyle = active ? '#ffffff' : 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = active ? 3 : 2;
+    roundRect(-tabW / 2, -32, tabW, 64, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.direction = 'ltr';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = active ? '#090d16' : '#e2e8f0';
+    ctx.font = 'bold 28px "DejaVu Sans Mono", monospace';
+    ctx.fillText(tp.name, 0, 1);
+    ctx.restore();
+  });
+}
+
+function drawCodeBox(x, y, w, h, code, accent) {
+  ctx.save();
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3;
+  roundRect(x, y, w, h, 20);
+  ctx.fill();
+  ctx.stroke();
+
+  // Window dots
+  ['#ef4444', '#facc15', '#22c55e'].forEach((c, i) => {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.arc(x + 32 + i * 26, y + 30, 8, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 52px "DejaVu Sans Mono", monospace';
+  ctx.fillText(code, x + w / 2, y + h / 2 + 12);
+  ctx.restore();
+}
+
+window.TEXTS = function activeTexts(t) {
+  const list = [];
+  if (t >= 0.3 && t <= 3.8) {
+    list.push({ id: 'intro-title', text: 'Java Data Types', x0: 560, y0: 360, x1: 1360, y1: 470 });
+    list.push({ id: 'intro-sub', text: '5 הטיפוסים הבסיסיים בג׳אווה', x0: 520, y0: 500, x1: 1400, y1: 580 });
+  }
+  TYPES.forEach((tp, idx) => {
+    if (t >= tp.t0 + 0.15 && t <= tp.t1 - 0.15) {
+      list.push({ id: `type-${idx}-code`, text: tp.code, x0: 360, y0: 350, x1: 1560, y1: 540 });
+      list.push({ id: `type-${idx}-he`, text: tp.he, x0: 440, y0: 230, x1: 1480, y1: 310 });
+    }
+  });
+  return list;
+};
+
+window.render = function render(t) {
+  // Background
+  const bg = ctx.createRadialGradient(W * 0.5, H * 0.4, 100, W * 0.5, H * 0.5, W * 0.75);
+  bg.addColorStop(0, '#131c31');
+  bg.addColorStop(1, '#070a12');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle grid
+  ctx.save();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += 80) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.restore();
+
+  drawTopTabs(t);
+
+  // Intro (0 - 4s)
+  if (t < 4.0) {
+    const a = env(t, 0.2, 3.9, 0.35, 0.35);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.direction = 'ltr';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 88px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('Java Data Types', W / 2, 420);
+
+    ctx.direction = 'rtl';
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 44px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('5 הטיפוסים הבסיסיים בג׳אווה', W / 2, 540);
+    ctx.restore();
+  }
+
+  // Individual Type Slides (4s - 26s)
+  for (const tp of TYPES) {
+    if (t < tp.t0 || t >= tp.t1) continue;
+    const localT = t - tp.t0;
+    const dur = tp.t1 - tp.t0;
+    const a = env(localT, 0, dur, 0.25, 0.25);
+    const pop = clamp(spring(localT * 3.5, 9, 0.5), 0, 1);
+
+    ctx.save();
+    ctx.globalAlpha = a;
+
+    // Hebrew explanation header
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = tp.col;
+    ctx.font = 'bold 48px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText(tp.he, W / 2, 265);
+
+    // Code block
+    ctx.save();
+    ctx.translate(W / 2, 445);
+    ctx.scale(0.9 + 0.1 * pop, 0.9 + 0.1 * pop);
+    drawCodeBox(-540, -95, 1080, 190, tp.code, tp.col);
+    ctx.restore();
+
+    // Visual example cards below
+    if (tp.name === 'boolean') {
+      const isTrue = Math.floor(localT / 1.4) % 2 === 0;
+      const knobX = isTrue ? 105 : -105;
+      ctx.save();
+      ctx.translate(W / 2, 740);
+      ctx.fillStyle = isTrue ? '#16a34a' : '#dc2626';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 4;
+      roundRect(-180, -64, 360, 128, 64);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(knobX, 0, 50, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.direction = 'ltr';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 42px "DejaVu Sans Mono", monospace';
+      ctx.fillText(isTrue ? 'true' : 'false', isTrue ? -50 : 50, 2);
+      ctx.restore();
+    } else if (tp.name === 'String') {
+      const boxW = 130, gap = 24;
+      const tot = tp.ex.length * boxW + (tp.ex.length - 1) * gap;
+      const sx = (W - tot) / 2;
+      tp.ex.forEach((ch, i) => {
+        const cp = clamp(spring((localT - 0.3 - i * 0.18) * 3.5, 9, 0.5), 0, 1);
+        ctx.save();
+        ctx.translate(sx + i * (boxW + gap) + boxW / 2, 740);
+        ctx.scale(cp, cp);
+        ctx.fillStyle = tp.dark;
+        ctx.strokeStyle = tp.col;
+        ctx.lineWidth = 3.5;
+        roundRect(-boxW / 2, -65, boxW, 130, 18);
+        ctx.fill();
+        ctx.stroke();
+        ctx.direction = 'ltr';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 54px "DejaVu Sans Mono", monospace';
+        ctx.fillText(`'${ch}'`, 0, 2);
+        ctx.restore();
+      });
+    } else {
+      const boxW = 220, gap = 34;
+      const tot = tp.ex.length * boxW + (tp.ex.length - 1) * gap;
+      const sx = (W - tot) / 2;
+      tp.ex.forEach((val, i) => {
+        const cp = clamp(spring((localT - 0.25 - i * 0.15) * 3.5, 9, 0.5), 0, 1);
+        ctx.save();
+        ctx.translate(sx + i * (boxW + gap) + boxW / 2, 740);
+        ctx.scale(cp, cp);
+        ctx.fillStyle = tp.dark;
+        ctx.strokeStyle = tp.col;
+        ctx.lineWidth = 3.5;
+        roundRect(-boxW / 2, -60, boxW, 120, 18);
+        ctx.fill();
+        ctx.stroke();
+        ctx.direction = 'ltr';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 44px "DejaVu Sans Mono", monospace';
+        ctx.fillText(val, 0, 2);
+        ctx.restore();
+      });
+    }
+
+    ctx.restore();
+  }
+
+  // Progress bar
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.8)';
+  ctx.fillRect(0, H - 10, W, 10);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(0, H - 10, W * clamp(t / window.DUR, 0, 1), 10);
+};
+
+window.READY = true;
+</script>
+</body>
+</html>
