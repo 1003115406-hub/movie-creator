@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# One-command runner for Movie Creator (Lemo-Opuscar)
+# Usage:
+#   bash run.sh
+#   curl -fsSL https://raw.githubusercontent.com/1003115406-hub/movie-creator/main/run.sh | bash
+
+REPO_URL="https://github.com/1003115406-hub/movie-creator.git"
+LEMO_REPO="${LEMO_OPUSCAR_REPO:-https://github.com/lemomo-ai/lemo-opuscar.git}"
+LEMO_REF="${LEMO_OPUSCAR_REF:-main}"
+LIB="${LEMO_OPUSCAR_HOME:-$HOME/lemo-opuscar}"
+
+if [ ! -f "./build.sh" ] || [ ! -f "./film/index.html" ]; then
+  TARGET_DIR="${MOVIE_CREATOR_DIR:-$HOME/movie-creator}"
+  if [ -d "$TARGET_DIR/.git" ]; then
+    echo "-> Updating $TARGET_DIR..."
+    git -C "$TARGET_DIR" pull --ff-only
+  else
+    echo "-> Cloning movie-creator into $TARGET_DIR..."
+    git clone --depth 1 "$REPO_URL" "$TARGET_DIR"
+  fi
+  cd "$TARGET_DIR"
+fi
+
+ROOT_DIR="$(pwd -P)"
+
+echo "-> Checking system prerequisites..."
+for cmd in git node python3 ffmpeg; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "Missing required tool: $cmd"
+    exit 1
+  fi
+done
+
+NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
+if [ "$NODE_MAJOR" -lt 20 ]; then
+  echo "Node 20+ is required (found $(node -v))"
+  exit 1
+fi
+
+if [ ! -f "$LIB/AGENTS.md" ] || [ ! -d "$LIB/core/render" ]; then
+  echo "-> Cloning Lemo-Opuscar library into $LIB..."
+  git clone --quiet --depth 1 --filter=blob:none --sparse --branch "$LEMO_REF" "$LEMO_REPO" "$LIB"
+  (
+    cd "$LIB"
+    MSYS_NO_PATHCONV=1 git sparse-checkout set --no-cone \
+      '/*' '!/styles/*/demo/' '!/styleboard/' '!/docs/readme/' '!/docs/cover.jpg' '!/styles/*/poster.jpg' \
+      2>/dev/null || git sparse-checkout disable || true
+    git config lemo.managed true
+  )
+else
+  echo "-> Using Lemo-Opuscar library at $LIB"
+fi
+
+LIB="$(cd "$LIB" && pwd -P)"
+export LEMO_OPUSCAR_HOME="$LIB"
+
+sig() { cat "$@" 2>/dev/null | cksum | cut -d' ' -f1; }
+
+(
+  cd "$LIB"
+  NODE_SIG=$(sig package.json package-lock.json)
+  if [ "$(cat node_modules/.lemo-ok 2>/dev/null || true)" != "$NODE_SIG" ]; then
+    echo "-> Installing Node dependencies..."
+    npm install --no-audit --no-fund --loglevel=error
+    echo "$NODE_SIG" > node_modules/.lemo-ok
+  fi
+
+  echo "-> Ensuring Playwright headless Chromium..."
+  node node_modules/playwright-core/cli.js install chromium-headless-shell >/dev/null 2>&1 || \
+    node node_modules/playwright-core/cli.js install chromium-headless-shell
+
+  if [ ! -x .venv/bin/python ] && [ ! -f .venv/Scripts/python.exe ]; then
+    echo "-> Creating Python virtual environment..."
+    if command -v uv >/dev/null 2>&1; then
+      uv venv --quiet --python 3.12 .venv
+    else
+      PY_BIN=""
+      for c in python3.12 python3.13 python3.11 python3; do
+        if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+          PY_BIN="$c"
+          break
+        fi
+      done
+      [ -n "$PY_BIN" ] || { echo "Python 3.11+ is required"; exit 1; }
+      "$PY_BIN" -m venv .venv
+    fi
+  fi
+
+  if [ -f .venv/Scripts/python.exe ] && [ ! -e .venv/bin/python ]; then
+    mkdir -p .venv/bin
+    printf '#!/bin/sh\nPYTHONUTF8=1 PYTHONIOENCODING=utf-8 exec "$(dirname "$0")/../Scripts/python.exe" "$@"\n' > .venv/bin/python
+    chmod +x .venv/bin/python
+  fi
+
+  PY_SIG=$(sig requirements.txt)
+  if [ "$(cat .venv/.lemo-core 2>/dev/null || true)" != "$PY_SIG" ]; then
+    echo "-> Installing Python core packages..."
+    if command -v uv >/dev/null 2>&1; then
+      UPY=.venv/bin/python
+      [ -f .venv/Scripts/python.exe ] && UPY=.venv/Scripts/python.exe
+      uv pip install --quiet --python "$UPY" -r requirements.txt
+    else
+      .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements.txt
+    fi
+    echo "$PY_SIG" > .venv/.lemo-core
+  fi
+)
+
+echo "-> Building the movie..."
+bash "$ROOT_DIR/build.sh"
+
+FILM_PATH="$ROOT_DIR/film/out/film.mp4"
+echo ""
+echo "Movie ready: $FILM_PATH"
+
+if command -v open >/dev/null 2>&1; then
+  open "$FILM_PATH"
+elif command -v xdg-open >/dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+  xdg-open "$FILM_PATH" >/dev/null 2>&1 &
+elif command -v cmd.exe >/dev/null 2>&1; then
+  WIN_PATH=$(cygpath -w "$FILM_PATH" 2>/dev/null || echo "$FILM_PATH")
+  cmd.exe /c start "" "$WIN_PATH" >/dev/null 2>&1 || true
+else
+  echo "Headless environment detected. Open or download the video from:"
+  echo "  $FILM_PATH"
+fi

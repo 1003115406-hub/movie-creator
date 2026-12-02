@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+PROJECT="$ROOT_DIR/film"
+LIB="${LEMO_OPUSCAR_HOME:-$HOME/lemo-opuscar}"
+WORKERS="${WORKERS:-2}"
+
+if [ ! -d "$LIB/core/render" ]; then
+  echo "Lemo-Opuscar library not found at $LIB. Run ./run.sh first."
+  exit 1
+fi
+
+mkdir -p "$PROJECT/out"
+
+echo "-> [1/4] Generating soundtrack and synced SFX (out/mix.wav)..."
+PYTHONPATH="$LIB" "$LIB/.venv/bin/python" "$PROJECT/mix.py" "$PROJECT/out/mix.wav"
+
+echo "-> [2/4] Running text readability check (readcheck.mjs)..."
+(cd "$LIB" && node core/render/readcheck.mjs "$PROJECT")
+
+echo "-> [3/4] Rendering 1080p 24fps video (out/video.mp4)..."
+(cd "$LIB" && node core/render/video.mjs "$PROJECT" --fps 24 --workers "$WORKERS" --out "$PROJECT/out/video.mp4")
+
+echo "-> [4/4] Muxing video + audio into out/film.mp4..."
+FF_MAJOR=$(ffmpeg -version 2>/dev/null | sed -n '1s/^ffmpeg version n\{0,1\}\([0-9][0-9]*\)\..*/\1/p' || echo "0")
+if [ "${FF_MAJOR:-0}" -ge 7 ]; then
+  (cd "$LIB" && sh core/render/mux.sh "$PROJECT/out/video.mp4" "$PROJECT/out/mix.wav" "$PROJECT/out/film.mp4" 24 2)
+else
+  echo "! ffmpeg < 7 detected (${FF_MAJOR}.x): using manual AAC mux fallback"
+  ffmpeg -y -loglevel error -i "$PROJECT/out/video.mp4" -i "$PROJECT/out/mix.wav" \
+    -c:v copy -c:a aac -b:a 192k -shortest "$PROJECT/out/film.mp4"
+fi
+
+echo "Done: $PROJECT/out/film.mp4"
