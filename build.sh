@@ -8,9 +8,10 @@ WORKERS="${WORKERS:-1}"
 
 [ -d "$LIB/.bin" ] && export PATH="$LIB/.bin:$PATH"
 
-if [ ! -d "$LIB/core/render" ]; then
-  echo "Lemo-Opuscar library not found at $LIB. Run ./run.sh first."
-  exit 1
+if [ ! -d "$LIB/core/render" ] || [ ! -x "$LIB/.venv/bin/python" ] || [ ! -d "$LIB/node_modules" ]; then
+  echo "-> Environment not initialized yet; running one-time setup..."
+  SETUP_ONLY=1 bash "$ROOT_DIR/run.sh"
+  [ -d "$LIB/.bin" ] && export PATH="$LIB/.bin:$PATH"
 fi
 
 mkdir -p "$PROJECT/out"
