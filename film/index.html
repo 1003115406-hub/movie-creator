@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Base Builder // Online - Lemo-Opuscar</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #060d18;
+    }
+    canvas {
+      display: block;
+      width: 1920px;
+      height: 1080px;
+    }
+  </style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+import {
+  clamp, lerp, seg, ss, eo, spring, mulberry32, env, track
+} from '/core/lib.js';
+
+const W = 1920, H = 1080;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+window.DUR = 24;
+
+function iso(gx, gy, gz, cx, cy, scale) {
+  const sx = (gx - gy) * 0.8660254 * scale + cx;
+  const sy = (gx + gy) * 0.5 * scale - gz * scale + cy;
+  return [sx, sy];
+}
+
+function drawIsoBox(gx, gy, gz, w, d, h, cx, cy, scale, topCol, leftCol, rightCol, glowCol = null, alpha = 1) {
+  if (h <= 0.002 || alpha <= 0.002) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  const p100 = iso(gx + w, gy, gz, cx, cy, scale);
+  const p110 = iso(gx + w, gy + d, gz, cx, cy, scale);
+  const p010 = iso(gx, gy + d, gz, cx, cy, scale);
+
+  const p001 = iso(gx, gy, gz + h, cx, cy, scale);
+  const p101 = iso(gx + w, gy, gz + h, cx, cy, scale);
+  const p111 = iso(gx + w, gy + d, gz + h, cx, cy, scale);
+  const p011 = iso(gx, gy + d, gz + h, cx, cy, scale);
+
+  ctx.beginPath();
+  ctx.moveTo(p010[0], p010[1]);
+  ctx.lineTo(p110[0], p110[1]);
+  ctx.lineTo(p111[0], p111[1]);
+  ctx.lineTo(p011[0], p011[1]);
+  ctx.closePath();
+  ctx.fillStyle = leftCol;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(p100[0], p100[1]);
+  ctx.lineTo(p110[0], p110[1]);
+  ctx.lineTo(p111[0], p111[1]);
+  ctx.lineTo(p101[0], p101[1]);
+  ctx.closePath();
+  ctx.fillStyle = rightCol;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(p001[0], p001[1]);
+  ctx.lineTo(p101[0], p101[1]);
+  ctx.lineTo(p111[0], p111[1]);
+  ctx.lineTo(p011[0], p011[1]);
+  ctx.closePath();
+  ctx.fillStyle = topCol;
+  ctx.fill();
+
+  if (glowCol) {
+    ctx.strokeStyle = glowCol;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const MODULES = [
+  { gx: -2.2, gy: -2.2, w: 0.9, d: 0.9, h: 1.5, t0: 6.2, type: 'tower' },
+  { gx: -0.9, gy: -2.4, w: 1.8, d: 0.7, h: 0.8, t0: 6.5, type: 'wall' },
+  { gx:  1.3, gy: -2.2, w: 0.9, d: 0.9, h: 1.5, t0: 6.8, type: 'tower' },
+  { gx: -2.4, gy: -0.9, w: 0.7, d: 1.8, h: 0.8, t0: 7.1, type: 'wall' },
+  { gx:  1.7, gy: -0.9, w: 0.7, d: 1.8, h: 0.8, t0: 7.4, type: 'wall' },
+  { gx: -1.1, gy: -1.1, w: 0.8, d: 0.8, h: 1.2, t0: 7.7, type: 'node' },
+  { gx:  0.3, gy: -1.1, w: 0.8, d: 0.8, h: 1.2, t0: 8.0, type: 'node' },
+  { gx: -1.1, gy:  0.3, w: 0.8, d: 0.8, h: 1.2, t0: 8.3, type: 'node' },
+  { gx:  0.3, gy:  0.3, w: 0.8, d: 0.8, h: 1.2, t0: 8.6, type: 'node' },
+  { gx: -0.6, gy: -0.6, w: 1.2, d: 1.2, h: 2.7, t0: 9.0, type: 'core' },
+  { gx: -2.2, gy:  1.3, w: 0.9, d: 0.9, h: 1.5, t0: 9.5, type: 'tower' },
+  { gx: -0.9, gy:  1.7, w: 1.8, d: 0.7, h: 0.8, t0: 9.8, type: 'wall' },
+  { gx:  1.3, gy:  1.3, w: 0.9, d: 0.9, h: 1.5, t0: 10.1, type: 'tower' },
+  { gx:  3.2, gy: -0.5, w: 0.8, d: 0.8, h: 1.3, t0: 13.4, type: 'rival' },
+  { gx: -3.8, gy:  0.4, w: 0.8, d: 0.8, h: 1.1, t0: 14.0, type: 'rival' },
+].sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy));
+
+const camTrack = track([
+  [0.0,  [960, 620, 72]],
+  [5.5,  [960, 600, 78]],
+  [11.5, [960, 590, 82]],
+  [17.5, [960, 580, 70]],
+  [24.0, [960, 570, 64]],
+]);
+
+const rand = mulberry32(42);
+const STARS = Array.from({ length: 70 }, () => ({
+  x: rand() * W,
+  y: rand() * H,
+  r: 0.8 + rand() * 1.6,
+  p: rand() * Math.PI * 2,
+}));
+
+function paletteFor(type) {
+  if (type === 'core') return ['#5ef2ff', '#167ea8', '#0e5273', '#9cf8ff'];
+  if (type === 'tower') return ['#38bdf8', '#155e8a', '#0c3e5e', '#7dd3fc'];
+  if (type === 'node') return ['#34d399', '#0f766e', '#094c48', '#6ee7b7'];
+  if (type === 'rival') return ['#fbbf24', '#b45309', '#78350f', '#fde68a'];
+  return ['#475569', '#1e293b', '#0f172a', '#64748b'];
+}
+
+window.TEXTS = function activeTexts(t) {
+  const list = [];
+  if (t >= 0.4 && t <= 5.6) {
+    list.push({ id: 'title-main', text: 'BASE BUILDER // ONLINE', x0: 96, y0: 84, x1: 860, y1: 148 });
+    list.push({ id: 'title-sub', text: 'ISOMETRIC 3D TERRITORY ENGINE', x0: 96, y0: 158, x1: 680, y1: 196 });
+  }
+  if (t >= 6.2 && t <= 11.8) {
+    list.push({ id: 'act2-head', text: 'PHASE 02 // MODULAR BASE ASSEMBLY', x0: 96, y0: 84, x1: 820, y1: 132 });
+    list.push({ id: 'act2-hud', text: 'CITADEL CORE + PERIMETER TURRETS', x0: 96, y0: 142, x1: 620, y1: 178 });
+  }
+  if (t >= 12.2 && t <= 17.8) {
+    list.push({ id: 'act3-head', text: 'PHASE 03 // REAL-TIME SERVER SYNC', x0: 96, y0: 84, x1: 820, y1: 132 });
+    list.push({ id: 'act3-hud', text: 'TERRITORY EXPANSION +240%', x0: 96, y0: 142, x1: 540, y1: 178 });
+  }
+  if (t >= 18.4 && t <= 23.8) {
+    list.push({ id: 'end-main', text: 'BUILD - DEFEND - CONQUER', x0: 560, y0: 880, x1: 1360, y1: 944 });
+    list.push({ id: 'end-sub', text: 'LEMO-OPUSCAR x MOVIE CREATOR', x0: 660, y0: 956, x1: 1260, y1: 992 });
+  }
+  return list;
+};
+
+window.render = function render(t) {
+  const [cx, cy, scale] = camTrack(t);
+
+  const bg = ctx.createRadialGradient(W * 0.5, H * 0.45, 80, W * 0.5, H * 0.5, W * 0.72);
+  bg.addColorStop(0, '#0e223d');
+  bg.addColorStop(0.55, '#071222');
+  bg.addColorStop(1, '#03070f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  for (const s of STARS) {
+    const a = 0.15 + 0.25 * Math.sin(t * 1.4 + s.p);
+    ctx.fillStyle = `rgba(125, 211, 252, ${a.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 64) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y <= H; y += 64) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  ctx.restore();
+
+  const gridReveal = eo(seg(t, 0.2, 2.2));
+  ctx.save();
+  ctx.strokeStyle = `rgba(56, 189, 248, ${(0.24 * gridReveal).toFixed(3)})`;
+  ctx.lineWidth = 1.2;
+  const G = 5;
+  for (let i = -G; i <= G; i++) {
+    const a1 = iso(i, -G, 0, cx, cy, scale);
+    const b1 = iso(i, G, 0, cx, cy, scale);
+    ctx.beginPath();
+    ctx.moveTo(a1[0], a1[1]);
+    ctx.lineTo(lerp(a1[0], b1[0], gridReveal), lerp(a1[1], b1[1], gridReveal));
+    ctx.stroke();
+
+    const a2 = iso(-G, i, 0, cx, cy, scale);
+    const b2 = iso(G, i, 0, cx, cy, scale);
+    ctx.beginPath();
+    ctx.moveTo(a2[0], a2[1]);
+    ctx.lineTo(lerp(a2[0], b2[0], gridReveal), lerp(a2[1], b2[1], gridReveal));
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const baseDrop = spring((t - 1.2) * 1.4, 7, 0.42);
+  if (t > 1.2) {
+    drawIsoBox(-2.8, -2.8, -0.35, 5.6, 5.6, 0.35 * clamp(baseDrop, 0, 1.15), cx, cy, scale,
+      '#132b47', '#0b1b2e', '#081424', 'rgba(56, 189, 248, 0.45)', clamp(seg(t, 1.2, 1.8), 0, 1));
+  }
+
+  if (t > 12.0) {
+    for (let k = 0; k < 3; k++) {
+      const phase = ((t - 12.0 - k * 1.1) % 3.3) / 3.3;
+      if (t - 12.0 >= k * 1.1) {
+        const rad = lerp(1.0, 5.4, eo(phase));
+        const alpha = (1 - phase) * 0.55;
+        ctx.save();
+        ctx.strokeStyle = `rgba(52, 211, 153, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        const pts = [
+          iso(-rad, -rad, 0.04, cx, cy, scale),
+          iso(rad, -rad, 0.04, cx, cy, scale),
+          iso(rad, rad, 0.04, cx, cy, scale),
+          iso(-rad, rad, 0.04, cx, cy, scale),
+        ];
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  for (const m of MODULES) {
+    if (t < m.t0) continue;
+    const grow = spring((t - m.t0) * 1.8, 8, 0.45);
+    const h = m.h * clamp(grow, 0, 1.12);
+    const [top, left, right, glow] = paletteFor(m.type);
+    drawIsoBox(m.gx, m.gy, 0, m.w, m.d, h, cx, cy, scale, top, left, right, glow);
+  }
+
+  if (t > 9.6) {
+    const coreTop = iso(0, 0, 2.7, cx, cy, scale);
+    const pulse = 0.55 + 0.45 * Math.sin(t * 4.2);
+    const grad = ctx.createRadialGradient(coreTop[0], coreTop[1], 4, coreTop[0], coreTop[1], 110 * pulse + 30);
+    grad.addColorStop(0, 'rgba(94, 242, 255, 0.55)');
+    grad.addColorStop(1, 'rgba(94, 242, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(coreTop[0], coreTop[1], 140, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (t > 13.0) {
+      const targets = [
+        iso(-1.75, -1.75, 1.5, cx, cy, scale),
+        iso(1.75, -1.75, 1.5, cx, cy, scale),
+        iso(-1.75, 1.75, 1.5, cx, cy, scale),
+        iso(1.75, 1.75, 1.5, cx, cy, scale),
+      ];
+      ctx.save();
+      for (let i = 0; i < targets.length; i++) {
+        const dst = targets[i];
+        ctx.strokeStyle = 'rgba(94, 242, 255, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(coreTop[0], coreTop[1]);
+        ctx.lineTo(dst[0], dst[1]);
+        ctx.stroke();
+
+        const pkt = (t * 1.3 + i * 0.25) % 1;
+        const px = lerp(coreTop[0], dst[0], pkt);
+        const py = lerp(coreTop[1], dst[1], pkt);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.35)';
+  ctx.lineWidth = 2;
+  const m = 48, len = 28;
+  ctx.beginPath();
+  ctx.moveTo(m, m + len); ctx.lineTo(m, m); ctx.lineTo(m + len, m);
+  ctx.moveTo(W - m - len, m); ctx.lineTo(W - m, m); ctx.lineTo(W - m, m + len);
+  ctx.moveTo(m, H - m - len); ctx.lineTo(m, H - m); ctx.lineTo(m + len, H - m);
+  ctx.moveTo(W - m - len, H - m); ctx.lineTo(W - m, H - m); ctx.lineTo(W - m, H - m - len);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fillRect(96, H - 96, 360, 10);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(96, H - 96, 360 * clamp(t / window.DUR, 0, 1), 10);
+  ctx.restore();
+
+  ctx.save();
+  if (t >= 0.4 && t <= 5.6) {
+    const a = env(t, 0.4, 5.6, 0.35, 0.35);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 52px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('BASE BUILDER // ONLINE', 96, 134);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '600 24px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('ISOMETRIC 3D TERRITORY ENGINE', 96, 182);
+  } else if (t >= 6.2 && t <= 11.8) {
+    const a = env(t, 6.2, 11.8, 0.3, 0.3);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 42px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('PHASE 02 // MODULAR BASE ASSEMBLY', 96, 124);
+    ctx.fillStyle = '#34d399';
+    ctx.font = '600 24px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('CITADEL CORE + PERIMETER TURRETS', 96, 168);
+  } else if (t >= 12.2 && t <= 17.8) {
+    const a = env(t, 12.2, 17.8, 0.3, 0.3);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 42px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('PHASE 03 // REAL-TIME SERVER SYNC', 96, 124);
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '600 24px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('TERRITORY EXPANSION +240%', 96, 168);
+  } else if (t >= 18.4 && t <= 23.8) {
+    const a = env(t, 18.4, 23.8, 0.4, 0.35);
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 54px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('BUILD - DEFEND - CONQUER', W / 2, 928);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '600 24px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('LEMO-OPUSCAR x MOVIE CREATOR', W / 2, 978);
+  }
+  ctx.restore();
+};
+
+window.READY = true;
+</script>
+</body>
+</html>
