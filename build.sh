@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 PROJECT="$ROOT_DIR/film"
 LIB="${LEMO_OPUSCAR_HOME:-$HOME/lemo-opuscar}"
-WORKERS="${WORKERS:-2}"
+WORKERS="${WORKERS:-1}"
 
 [ -d "$LIB/.bin" ] && export PATH="$LIB/.bin:$PATH"
 
