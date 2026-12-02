@@ -38,35 +38,32 @@ def sub_drone(freq, dur=7.5, amp=0.22):
     return sig * np.maximum(0.0, env) * amp
 
 
-# 1. Cosmic ambient chord progression across 38s
 chords = [
-    (0.0,  7.5,  73.42, [220.00, 293.66, 349.23]),  # Dm
-    (7.0,  8.5,  87.31, [261.63, 349.23, 440.00]),  # F
-    (15.0, 9.5,  65.41, [261.63, 329.63, 392.00]),  # C
-    (24.0, 8.0,  73.42, [293.66, 349.23, 440.00]),  # Dm
-    (31.5, 6.5,  98.00, [246.94, 293.66, 392.00]),  # G
+    (0.0,  7.5,  73.42, [220.00, 293.66, 349.23]),
+    (7.0,  8.5,  87.31, [261.63, 349.23, 440.00]),
+    (15.0, 9.5,  65.41, [261.63, 329.63, 392.00]),
+    (24.0, 8.0,  73.42, [293.66, 349.23, 440.00]),
+    (31.5, 6.5,  98.00, [246.94, 293.66, 392.00]),
 ]
 for t0, d, bass_f, notes in chords:
     sfx.add(music_buf, sub_drone(bass_f, d, 0.22), t0, gain=0.9, pan=0.0)
     for idx, nf in enumerate(notes):
         sfx.add(music_buf, cosmic_pad(nf, d, 0.14), t0, gain=0.85, pan=-0.35 + idx * 0.35)
 
-# 2. Cosmic & Fusion SFX
-sfx.add(music_buf, sfx.whoosh(1.2, 0.65), 15.0, gain=0.55, pan=-0.2)   # Cutaway opens
-sfx.add(music_buf, sfx.rumble(2.0, 0.6), 24.2, gain=0.5, pan=-0.2)     # Core zoom
+sfx.add(music_buf, sfx.whoosh(1.2, 0.65), 15.0, gain=0.55, pan=-0.2)
+sfx.add(music_buf, sfx.rumble(2.0, 0.6), 24.2, gain=0.5, pan=-0.2)
 for ft in [25.3, 27.7, 30.1]:
-    sfx.add(music_buf, sfx.ignite(0.85), ft, gain=0.75, pan=-0.2)      # Fusion flashes
+    sfx.add(music_buf, sfx.ignite(0.85), ft, gain=0.75, pan=-0.2)
     sfx.add(music_buf, sfx.ding(0.75), ft + 0.05, gain=0.5, pan=0.1)
-sfx.add(music_buf, sfx.whoosh(1.0, 0.6), 31.8, gain=0.5, pan=0.0)      # Sunlight beam
+sfx.add(music_buf, sfx.whoosh(1.0, 0.6), 31.8, gain=0.5, pan=0.0)
 sfx.add(music_buf, sfx.ding(0.95), 36.5, gain=0.65, pan=0.0)
 
-# 3. Hebrew Narration (ElevenLabs when ELEVENLABS_API_KEY is set, else edge-tts)
 VOICE_LINES = [
-    (0.4,  "he-IL-AvriNeural", "+2%", "+0Hz", 0.15, "השמש היא כוכב ענק של פלזמה לוהטת במרכז מערכת השמש, בקוטר גדול פי מאה ותשעה מכדור הארץ."),
-    (7.2,  "he-IL-AvriNeural", "+2%", "+0Hz", 0.15, "ממה היא עשויה? משבעים ושלושה אחוז מימן, עשרים וחמישה אחוז הליום, ושני אחוזים של יסודות כבדים."),
-    (15.2, "he-IL-AvriNeural", "+2%", "+0Hz", 0.15, "במבט חתך רואים את השכבות: הליבה הלוהטת בחמישה עשר מיליון מעלות, אזור הקרינה, אזור ההסעה והפוטוספירה."),
-    (24.2, "he-IL-AvriNeural", "+2%", "+0Hz", 0.15, "בליבה מתרחש היתוך גרעיני: אטומי מימן מתנגשים בעוצמה, הופכים להליום ומשחררים אנרגיה עצומה."),
-    (31.8, "he-IL-AvriNeural", "+0%", "+0Hz", 0.15, "האור הזה עובר מאה וחמישים מיליון קילומטרים תוך שמונה דקות ועשרים שניות, ומאפשר חיים על כדור הארץ."),
+    (0.4,  "he-IL-AvriNeural", "+4%", "+0Hz", 0.15, "השמש היא כוכב פלזמה ענק, הגדול פי מאה ותשעה מכדור הארץ."),
+    (7.2,  "he-IL-AvriNeural", "+4%", "+0Hz", 0.15, "היא עשויה משבעים ושלושה אחוז מימן ועשרים וחמישה אחוז הליום."),
+    (15.2, "he-IL-AvriNeural", "+4%", "+0Hz", 0.15, "במבט חתך רואים את הליבה, אזור הקרינה, אזור ההסעה והפוטוספירה."),
+    (24.2, "he-IL-AvriNeural", "+4%", "+0Hz", 0.15, "בליבה מתרחש היתוך גרעיני: מימן הופך להליום ומשחרר אנרגיה עצומה."),
+    (31.8, "he-IL-AvriNeural", "+2%", "+0Hz", 0.15, "האור מגיע אלינו תוך שמונה דקות ועשרים שניות ומאפשר חיים."),
 ]
 
 duck = np.ones(N, dtype=np.float32)

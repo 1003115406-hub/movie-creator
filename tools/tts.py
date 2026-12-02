@@ -1,4 +1,4 @@
-"""Unified Hebrew TTS helper: uses ElevenLabs when ELEVENLABS_API_KEY is set, else edge-tts."""
+"""Unified Hebrew TTS helper: uses ElevenLabs eleven_v3 when ELEVENLABS_API_KEY is set, else edge-tts."""
 import asyncio
 import json
 import os
@@ -8,21 +8,25 @@ import urllib.request
 import numpy as np
 import soundfile as sf
 
-DEFAULT_ELEVEN_MALE = "JBFqnCBsd6RMkjVDRZzb"    # George (multilingual)
-DEFAULT_ELEVEN_FEMALE = "EXAVITQu4vr4xnSDxMaL"  # Sarah (multilingual)
+DEFAULT_ELEVEN_MALE = "JBFqnCBsd6RMkjVDRZzb"    # George
+DEFAULT_ELEVEN_FEMALE = "EXAVITQu4vr4xnSDxMaL"  # Sarah
 
 
 def _elevenlabs_tts(text: str, voice_id: str, api_key: str, mp3_path: str) -> None:
-    model_id = os.environ.get("ELEVENLABS_MODEL_ID", "eleven_multilingual_v2")
+    model_id = os.environ.get("ELEVENLABS_MODEL_ID", "eleven_v3")
+    lang_code = os.environ.get("ELEVENLABS_LANG", "he")
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
-    payload = json.dumps({
+    payload_obj = {
         "text": text,
         "model_id": model_id,
         "voice_settings": {
-            "stability": 0.45,
+            "stability": 0.5,
             "similarity_boost": 0.78,
         },
-    }).encode("utf-8")
+    }
+    if lang_code:
+        payload_obj["language_code"] = lang_code
+    payload = json.dumps(payload_obj).encode("utf-8")
     req = urllib.request.Request(
         url,
         data=payload,
@@ -45,10 +49,11 @@ async def _edge_tts(text: str, voice: str, rate: str, pitch: str, mp3_path: str)
 
 
 def render_voice_lines(voice_lines, voice_buf, duck, sfx, sr: int, duck_level: float = 0.28) -> None:
-    """Render [(at_t, edge_voice, rate, pitch, pan, text), ...] into voice_buf."""
+    """Render [(at_t, edge_voice, rate, pitch, pan, text), ...] into voice_buf without overlaps."""
     api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
     custom_voice = os.environ.get("ELEVENLABS_VOICE_ID", "").strip()
     n_samples = len(duck)
+    prev_end_t = 0.0
 
     with tempfile.TemporaryDirectory() as tmp:
         for idx, (at_t, edge_voice, rate, pitch, pan, text) in enumerate(voice_lines):
@@ -81,8 +86,13 @@ def render_voice_lines(voice_lines, voice_buf, duck, sfx, sr: int, duck_level: f
             if data.ndim > 1:
                 data = data[:, 0]
             data = sfx.norm(data, 0.92)
-            sfx.add(voice_buf, data, at_t, gain=1.0, pan=pan)
-            s_idx = max(0, int((at_t - 0.15) * sr))
-            e_idx = min(n_samples, int(at_t * sr) + len(data) + int(0.2 * sr))
+
+            start_t = max(at_t, prev_end_t + 0.3)
+            dur_s = len(data) / sr
+            prev_end_t = start_t + dur_s
+
+            sfx.add(voice_buf, data, start_t, gain=1.0, pan=pan)
+            s_idx = max(0, int((start_t - 0.15) * sr))
+            e_idx = min(n_samples, int(start_t * sr) + len(data) + int(0.2 * sr))
             duck[s_idx:e_idx] = duck_level
-            print(f"  voice[{idx}] ({used}) @ {at_t}s ({len(data)/sr:.2f}s): {text}")
+            print(f"  voice[{idx}] ({used}) @ {start_t:.2f}s ({dur_s:.2f}s): {text}")
