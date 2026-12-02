@@ -33,6 +33,10 @@ if [ ! -d "$LIB/core/render" ] || [ ! -x "$LIB/.venv/bin/python" ] || [ ! -d "$L
   [ -d "$LIB/.bin" ] && export PATH="$LIB/.bin:$PATH"
 fi
 
+# Ensure edge-tts is available even in previously initialized .venv
+"$LIB/.venv/bin/python" -c "import edge_tts" 2>/dev/null || \
+  "$LIB/.venv/bin/python" -m pip install --quiet --disable-pip-version-check edge-tts
+
 # Auto-detect PLAYWRIGHT_CHROME if chromium-headless-shell is not present
 if [ -z "${PLAYWRIGHT_CHROME:-}" ]; then
   if [ -f "$LIB/.playwright-chrome" ]; then
@@ -54,7 +58,7 @@ fi
 
 mkdir -p "$PROJECT/out"
 
-echo "-> [1/4] Generating soundtrack and synced SFX (out/mix.wav)..."
+echo "-> [1/4] Generating soundtrack, SFX and voiceover (out/mix.wav)..."
 PYTHONPATH="$LIB" "$LIB/.venv/bin/python" "$PROJECT/mix.py" "$PROJECT/out/mix.wav"
 
 echo "-> [2/4] Running text readability check (readcheck.mjs)..."
