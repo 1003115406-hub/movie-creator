@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <title>הדרמה בסיעת ביחד — דצמבר 2026</title>
+  <title>מ"ביחד" ל"לבד" — סאטירה פוליטית</title>
   <style>
     html, body {
       margin: 0;
@@ -10,7 +10,7 @@
       width: 1920px;
       height: 1080px;
       overflow: hidden;
-      background: #070b14;
+      background: #0f172a;
     }
     canvas {
       display: block;
@@ -23,7 +23,7 @@
 <canvas id="c" width="1920" height="1080"></canvas>
 <script type="module">
 import {
-  clamp, lerp, seg, eo, spring, env
+  clamp, lerp, seg, eo, spring, mulberry, env
 } from '/core/lib.js';
 
 const W = 1920, H = 1080;
@@ -34,19 +34,19 @@ window.DUR = 32;
 
 const MKS = [
   'קרן טרנר',
-  'לירן אבישר בן חורין',
+  'לירן אבישר',
   'מיכל נגרי',
   'איתן גינזבורג',
   'יונתן שלו',
-  'ברוריה נעים ארמן',
+  'ברוריה נעים',
 ];
 
-const ACTS = [
-  { id: 'a1', t0: 0.3,  t1: 8.0,  date: 'דצמבר 2026',      title: 'הדרמה הפוליטית בסיעת "ביחד"',        sub: 'לפי דיווחי וואלה ו-TheMarker: מהנאום על הבמה לפיצול הסיעה', col: '#38bdf8' },
-  { id: 'a2', t0: 8.0,  t1: 16.0, date: '2 בדצמבר 2026',   title: 'ישיבת הסיעה והנאום שלא תואם',        sub: '6 ח״כים התנגדו פה אחד לחסימת "ממשלת 48" — בנט נאם כמתוכנן', col: '#f59e0b' },
-  { id: 'a3', t0: 16.0, t1: 25.0, date: '3 בדצמבר 2026',   title: 'הודעה משותפת: מו״מ עצמאי',           sub: 'כל ששת חברי הסיעה הודיעו על מו״מ ישיר מול מפלגת "ישר" של איזנקוט', col: '#22c55e' },
-  { id: 'a4', t0: 25.0, t1: 32.0, date: 'סיכום וייחוס',   title: 'מ"ביחד" לפיצול: 1 מול 6',              sub: 'מקורות: דיווחי וואלה ו-TheMarker (2–3 בדצמבר 2026)', col: '#a78bfa' },
-];
+const rand = mulberry(2026);
+const FLASHES = Array.from({ length: 14 }, () => ({
+  t: 8.4 + rand() * 6.5,
+  x: 350 + rand() * 1220,
+  y: 260 + rand() * 380,
+}));
 
 function roundRect(x, y, w, h, r) {
   ctx.beginPath();
@@ -62,208 +62,378 @@ function roundRect(x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawSeatNode(x, y, label, col, scale = 1, badge = '') {
+function drawBubble(cx, cy, w, h, tailX, tailY, text, bg = '#fffdf7', border = '#0f172a', col = '#0f172a', fs = 30) {
+  ctx.save();
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 4.5;
+  roundRect(cx - w / 2, cy - h / 2, w, h, 22);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(cx - 16, cy + h / 2 - 2);
+  ctx.lineTo(tailX, tailY);
+  ctx.lineTo(cx + 16, cy + h / 2 - 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = col;
+  ctx.font = `bold ${fs}px "DejaVu Sans", Arial, sans-serif`;
+  ctx.fillText(text, cx, cy);
+  ctx.restore();
+}
+
+function drawCharacter(x, y, suitCol, hairCol, opts = {}) {
+  const {
+    expr = 'smile', // 'smile', 'shock', 'grumpy', 'smug'
+    armUp = 0,
+    scale = 1,
+    bald = false,
+    coffee = false,
+    signText = '',
+    label = '',
+  } = opts;
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
-  ctx.fillStyle = col;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(0, 0, 34, 0, Math.PI * 2);
+  // Suit / Torso
+  ctx.fillStyle = suitCol;
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 4.5;
+  roundRect(-44, -18, 88, 120, 22);
   ctx.fill();
   ctx.stroke();
 
-  if (badge) {
+  // Tie
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.moveTo(-7, -18); ctx.lineTo(7, -18); ctx.lineTo(10, 42); ctx.lineTo(0, 56); ctx.lineTo(-10, 42);
+  ctx.closePath();
+  ctx.fill();
+
+  // Arms
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.moveTo(-40, 10); ctx.lineTo(-74, 42 - armUp * 78);
+  ctx.moveTo(40, 10);  ctx.lineTo(74, 42 - armUp * 78);
+  ctx.stroke();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#f6c79e';
+  ctx.stroke();
+
+  // Sign held up!
+  if (signText) {
+    ctx.save();
+    ctx.translate(74, 42 - armUp * 78 - 34);
+    ctx.fillStyle = '#fef2f2';
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 3.5;
+    roundRect(-46, -26, 92, 52, 10);
+    ctx.fill();
+    ctx.stroke();
     ctx.direction = 'rtl';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#070b14';
-    ctx.font = 'bold 20px "DejaVu Sans", Arial, sans-serif';
-    ctx.fillText(badge, 0, 1);
+    ctx.fillStyle = '#b91c1c';
+    ctx.font = 'bold 26px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText(signText, 0, 1);
+    ctx.restore();
+  }
+
+  // Coffee mug in hand
+  if (coffee) {
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    roundRect(-92, 20, 28, 34, 6);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Head
+  ctx.fillStyle = '#f6c79e';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 4.5;
+  ctx.beginPath(); ctx.arc(0, -64, 42, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  // Hair (or shiny bald head for Bennett satire!)
+  if (bald) {
+    ctx.fillStyle = hairCol;
+    ctx.beginPath(); ctx.arc(-38, -64, 10, Math.PI * 0.5, Math.PI * 1.5); ctx.fill();
+    ctx.beginPath(); ctx.arc(38, -64, 10, -Math.PI * 0.5, Math.PI * 0.5); ctx.fill();
+    // Kippa
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath(); ctx.ellipse(0, -104, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = hairCol;
+    ctx.beginPath(); ctx.arc(0, -76, 43, Math.PI * 1.0, Math.PI * 2.0); ctx.fill(); ctx.stroke();
+  }
+
+  // Eyes
+  if (expr === 'shock') {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(-14, -68, 11, 0, Math.PI * 2); ctx.arc(14, -68, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(-14, -68, 4, 0, Math.PI * 2); ctx.arc(14, -68, 4, 0, Math.PI * 2); ctx.fill();
+    // Sweat drop
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(38, -82, 7, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(-14, -68, 5, 0, Math.PI * 2); ctx.arc(14, -68, 5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Mouth
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  if (expr === 'shock') {
+    ctx.fillStyle = '#7f1d1d';
+    ctx.ellipse(0, -40, 12, 16, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (expr === 'grumpy') {
+    ctx.arc(0, -34, 14, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+  } else {
+    ctx.arc(0, -48, 15, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
   }
 
   if (label) {
     ctx.direction = 'rtl';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 22px "DejaVu Sans", Arial, sans-serif';
-    ctx.fillText(label, 0, 56);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 20px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText(label, 0, 132);
   }
   ctx.restore();
 }
 
 window.TEXTS = function activeTexts(t) {
   const list = [];
-  for (const a of ACTS) {
-    if (t >= a.t0 + 0.2 && t <= a.t1 - 0.2) {
-      list.push({ id: `${a.id}-t`, text: a.title, x0: 260, y0: 90,  x1: 1660, y1: 170 });
-      list.push({ id: `${a.id}-s`, text: a.sub,   x0: 260, y0: 175, x1: 1660, y1: 245 });
-    }
+  if (t >= 0.4 && t <= 7.8) {
+    list.push({ id: 'h1', text: '2 בדצמבר 2026: ישיבת סיעת "ביחד"', x0: 360, y0: 40, x1: 1560, y1: 130 });
+    list.push({ id: 'b1', text: 'אבל אנחנו מתנגדים פה אחד!', x0: 560, y0: 420, x1: 1360, y1: 520 });
+  }
+  if (t >= 8.2 && t <= 15.3) {
+    list.push({ id: 'h2', text: 'בנט עולה לבמה — ונואם בכל זאת', x0: 360, y0: 40, x1: 1560, y1: 130 });
+    list.push({ id: 'b2', text: 'נאום חסימת "ממשלת 48"!', x0: 660, y0: 210, x1: 1260, y1: 310 });
+  }
+  if (t >= 15.8 && t <= 24.8) {
+    list.push({ id: 'h3', text: '3 בדצמבר בבוקר: המרד המושלם', x0: 360, y0: 40, x1: 1560, y1: 130 });
+    list.push({ id: 'b3', text: 'מה?! "ביחד" הפך ל"לבד"?!', x0: 140, y0: 330, x1: 680, y1: 430 });
+  }
+  if (t >= 25.2 && t <= 31.8) {
+    list.push({ id: 'h4', text: 'ששת הח״כים במו״מ עצמאי מול "ישר"', x0: 360, y0: 40, x1: 1560, y1: 130 });
   }
   return list;
 };
 
 window.render = function render(t) {
-  // 1. Broadcast Studio Background
-  const bg = ctx.createRadialGradient(W * 0.5, H * 0.45, 100, W * 0.5, H * 0.5, W * 0.78);
-  bg.addColorStop(0, '#131d33');
-  bg.addColorStop(1, '#05080f');
+  // Background
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#1e293b');
+  bg.addColorStop(0.72, '#334155');
+  bg.addColorStop(0.73, '#0f172a');
+  bg.addColorStop(1, '#020617');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle studio grid
-  ctx.save();
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= W; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-  for (let y = 0; y <= H; y += 80) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-  ctx.restore();
+  // Top Satire Headline Banner
+  let head = '2 בדצמבר 2026: ישיבת סיעת "ביחד"';
+  let col = '#38bdf8';
+  if (t >= 8.0 && t < 15.5) { head = 'בנט עולה לבמה — ונואם בכל זאת'; col = '#f59e0b'; }
+  else if (t >= 15.5 && t < 25.0) { head = '3 בדצמבר בבוקר: המרד המושלם'; col = '#ef4444'; }
+  else if (t >= 25.0) { head = 'ששת הח״כים במו״מ עצמאי מול "ישר"'; col = '#22c55e'; }
 
-  let active = ACTS[0];
-  for (const a of ACTS) {
-    if (t >= a.t0 && t < a.t1) active = a;
-  }
-
-  // 2. Top Broadcast Header
   ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-  ctx.strokeStyle = active.col;
-  ctx.lineWidth = 3;
-  roundRect(120, 48, 1680, 195, 20);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 4;
+  roundRect(320, 42, 1280, 86, 20);
   ctx.fill();
   ctx.stroke();
-
-  // Date pill
-  ctx.fillStyle = active.col;
-  roundRect(1500, 74, 260, 46, 12);
-  ctx.fill();
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#05080f';
-  ctx.font = 'bold 24px "DejaVu Sans", Arial, sans-serif';
-  ctx.fillText(active.date, 1630, 98);
-
-  // Title & Subtitle
-  ctx.textAlign = 'right';
   ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 46px "DejaVu Sans", Arial, sans-serif';
-  ctx.fillText(active.title, 1470, 110);
-
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = '600 28px "DejaVu Sans", Arial, sans-serif';
-  ctx.fillText(active.sub, 1760, 190);
+  ctx.font = 'bold 42px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(head, W / 2, 86);
   ctx.restore();
 
-  // 3. Center Stage Visualization (y = 280..880)
-  // Podium / Chairman Node (left-center at x=360 or shifts left as 6 MKs split right)
-  const splitProgress = t < 16.0 ? 0 : eo(seg(t, 16.0, 18.2));
-  const chairX = lerp(960, 380, splitProgress);
-  const chairY = t < 16.0 ? 390 : 540;
-
-  // Faction Box before split (Acts 1 & 2)
-  if (splitProgress < 0.95) {
+  // ACT 1 (0 - 8s): Faction Meeting — 6 MKs waving "לא!" while Bennett smiles with speech paper
+  if (t < 8.0) {
+    // Party Sign "ביחד"
     ctx.save();
-    ctx.globalAlpha = 1 - splitProgress;
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([12, 8]);
-    roundRect(280, 300, 1360, 480, 28);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.direction = 'rtl';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.8)';
-    ctx.font = 'bold 26px "DejaVu Sans", Arial, sans-serif';
-    ctx.fillText('סיעת "ביחד" (יו״ר + 6 חברי כנסת)', 960, 336);
-    ctx.restore();
-  }
-
-  // Destination Box for "ישר" (גדי איזנקוט) in Acts 3 & 4
-  if (splitProgress > 0.05) {
-    ctx.save();
-    ctx.globalAlpha = splitProgress;
-    ctx.fillStyle = 'rgba(20, 83, 45, 0.32)';
-    ctx.strokeStyle = '#22c55e';
-    ctx.lineWidth = 3.5;
-    roundRect(720, 310, 1060, 520, 26);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.direction = 'rtl';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#4ade80';
-    ctx.font = 'bold 30px "DejaVu Sans", Arial, sans-serif';
-    ctx.fillText('מו״מ עצמאי מול מפלגת "ישר" (גדי איזנקוט)', 1250, 360);
-    ctx.restore();
-  }
-
-  // Chairman Node (Bennett) + Podium speech animation in Act 2
-  const chairPop = clamp(spring((t - 0.5) * 3.0, 9, 0.5), 0, 1);
-  drawSeatNode(chairX, chairY, 'נפתלי בנט (יו״ר)', '#f59e0b', chairPop * 1.25, '1');
-
-  if (t >= 11.5 && t < 16.0) {
-    const wave = 0.5 + 0.5 * Math.sin(t * 10);
-    ctx.save();
-    ctx.strokeStyle = `rgba(245, 158, 11, ${(0.3 + 0.5 * wave).toFixed(2)})`;
+    ctx.fillStyle = '#0284c7';
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(chairX, chairY, 55 + wave * 28, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.direction = 'rtl';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#fde68a';
-    ctx.font = 'bold 24px "DejaVu Sans", Arial, sans-serif';
-    ctx.fillText('נואם לחסימת "ממשלת 48"', chairX, chairY + 95);
+    roundRect(780, 155, 360, 74, 16);
+    ctx.fill(); ctx.stroke();
+    ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 40px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('סיעת "ביחד"', 960, 193);
     ctx.restore();
+
+    // Bennett on the right with speech paper
+    drawCharacter(1560, 620, '#1e3a8a', '#64748b', { expr: 'smile', armUp: 0.4, scale: 1.2, bald: true, label: 'בנט' });
+    if (t >= 1.2) {
+      drawBubble(1480, 340, 420, 88, 1560, 460, 'יש לי נאום דרמטי!', '#fffdf7', '#0284c7', '#0f172a', 30);
+    }
+
+    // 6 MKs waving "לא!" signs
+    const wave = t >= 2.5 ? 0.8 + 0.2 * Math.sin(t * 10) : 0;
+    MKS.forEach((name, idx) => {
+      const mx = 220 + idx * 195;
+      drawCharacter(mx, 640, '#334155', idx % 2 === 0 ? '#451a03' : '#1e293b', {
+        expr: t >= 2.5 ? 'grumpy' : 'smile',
+        armUp: wave,
+        scale: 0.92,
+        signText: t >= 2.5 ? 'לא!' : '',
+        label: name,
+      });
+    });
+
+    if (t >= 2.8) {
+      drawBubble(720, 450, 520, 86, 720, 540, 'אבל אנחנו מתנגדים פה אחד!', '#fef2f2', '#dc2626', '#991b1b', 30);
+    }
   }
 
-  // The 6 MKs: seated in a row in Acts 1-2, then moving into a 2x3 grid in "ישר" box in Acts 3-4!
-  MKS.forEach((name, idx) => {
-    const startX = 410 + idx * 220;
-    const startY = 630;
-    const colIdx = idx % 3;
-    const rowIdx = Math.floor(idx / 3);
-    const endX = 910 + colIdx * 340;
-    const endY = 490 + rowIdx * 200;
+  // ACT 2 (8 - 15.5s): Bennett at the Podium with Camera Flashes!
+  else if (t < 15.5) {
+    // Stage spotlight
+    const spot = ctx.createRadialGradient(960, 420, 40, 960, 520, 500);
+    spot.addColorStop(0, 'rgba(253, 224, 71, 0.28)');
+    spot.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = spot;
+    ctx.fillRect(0, 0, W, H);
 
-    const nx = lerp(startX, endX, splitProgress);
-    const ny = lerp(startY, endY, splitProgress);
-    const nPop = clamp(spring((t - 0.8 - idx * 0.12) * 3.0, 9, 0.5), 0, 1);
+    // Bennett behind Podium
+    drawCharacter(960, 560, '#1e3a8a', '#64748b', { expr: 'smile', armUp: 0.6 + 0.15 * Math.sin(t * 8), scale: 1.35, bald: true });
 
-    // Connection line before split
-    if (splitProgress < 0.5) {
+    // Wooden Podium
+    ctx.fillStyle = '#78350f';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 5;
+    roundRect(810, 590, 300, 260, 16);
+    ctx.fill(); ctx.stroke();
+    ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 34px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('ביחד', 960, 660);
+
+    drawBubble(960, 255, 520, 92, 960, 390, 'נאום חסימת "ממשלת 48"!', '#fef3c7', '#f59e0b', '#0f172a', 32);
+
+    // Camera Flashes popping around!
+    for (const fl of FLASHES) {
+      const dt = t - fl.t;
+      if (dt >= 0 && dt < 0.35) {
+        const a = 1 - dt / 0.35;
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(fl.x, fl.y, 48 * (1 - dt * 2), 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  // ACT 3 & 4 (15.5 - 32s): Morning after — "ביחד" breaks into "לבד" & 6 MKs march to "ישר"!
+  else {
+    const breakP = eo(seg(t, 16.0, 18.0));
+    const marchP = eo(seg(t, 17.5, 24.0));
+
+    // Morphing Sign: "ביחד" -> cracks & drops -> "לבד"!
+    ctx.save();
+    ctx.translate(400, 210);
+    ctx.rotate(breakP * -0.12);
+    ctx.fillStyle = breakP > 0.5 ? '#dc2626' : '#0284c7';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    roundRect(-170, -42, 340, 84, 16);
+    ctx.fill(); ctx.stroke();
+    ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 42px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText(breakP > 0.5 ? 'מפלגת "לבד"' : 'מפלגת "ביחד"', 0, 2);
+    ctx.restore();
+
+    // Ringing Alarm Clock next to Bennett at 15.5-18.5s
+    if (t < 19.0) {
+      const shake = Math.sin(t * 45) * 6;
       ctx.save();
-      ctx.globalAlpha = 1 - splitProgress * 2;
-      ctx.strokeStyle = (t >= 8.0 && t < 16.0) ? 'rgba(239, 68, 68, 0.65)' : 'rgba(56, 189, 248, 0.35)';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(chairX, chairY + 34);
-      ctx.lineTo(nx, ny - 34);
-      ctx.stroke();
+      ctx.translate(210 + shake, 690);
+      ctx.fillStyle = '#ef4444'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 18px "DejaVu Sans Mono", monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('07:00', 0, 2);
       ctx.restore();
     }
 
-    const nodeCol = t < 8.0 ? '#38bdf8' : t < 16.0 ? '#ef4444' : '#22c55e';
-    const badge = t >= 8.0 && t < 16.0 ? 'נגד' : t >= 16.0 ? 'מו״מ' : String(idx + 1);
-    drawSeatNode(nx, ny, name, nodeCol, nPop, badge);
-  });
+    // Shocked Bennett with coffee mug on the left
+    drawCharacter(390, 620, '#1e3a8a', '#64748b', {
+      expr: 'shock',
+      armUp: 0.25,
+      scale: 1.25,
+      bald: true,
+      coffee: true,
+      label: 'בנט (1)',
+    });
 
-  // 4. Bottom News Ticker & Progress Bar
+    if (t < 25.0) {
+      drawBubble(410, 375, 480, 90, 390, 485, 'מה?! "ביחד" הפך ל"לבד"?!', '#fef08a', '#dc2626', '#991b1b', 30);
+    }
+
+    // Destination Box "מפלגת ישר (גדי איזנקוט)" on the right
+    ctx.save();
+    ctx.fillStyle = 'rgba(20, 83, 45, 0.38)';
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 4;
+    roundRect(780, 240, 1040, 640, 26);
+    ctx.fill(); ctx.stroke();
+    ctx.direction = 'rtl'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#4ade80'; ctx.font = 'bold 34px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText('מו״מ עצמאי מול "ישר" (גדי איזנקוט)', 1300, 295);
+    ctx.restore();
+
+    // 6 MKs marching into the "ישר" negotiation box!
+    MKS.forEach((name, idx) => {
+      const colIdx = idx % 3;
+      const rowIdx = Math.floor(idx / 3);
+      const sx = 680 + idx * 140;
+      const sy = 640;
+      const ex = 960 + colIdx * 340;
+      const ey = 460 + rowIdx * 240;
+
+      const mx = lerp(sx, ex, marchP);
+      const my = lerp(sy, ey, marchP) - (marchP > 0 && marchP < 1 ? Math.abs(Math.sin(t * 14 + idx)) * 18 : 0);
+
+      drawCharacter(mx, my, '#0f766e', idx % 2 === 0 ? '#451a03' : '#1e293b', {
+        expr: 'smile',
+        armUp: 0.2,
+        scale: 0.85,
+        signText: marchP > 0.7 ? 'מו״מ' : '',
+        label: name,
+      });
+    });
+  }
+
+  // Bottom News Ticker & Attribution
   ctx.save();
   ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
-  ctx.fillRect(0, H - 86, W, 86);
-  ctx.fillStyle = active.col;
-  ctx.fillRect(0, H - 86, W * clamp(t / window.DUR, 0, 1), 6);
+  ctx.fillRect(0, H - 82, W, 82);
+  ctx.fillStyle = col;
+  ctx.fillRect(0, H - 82, W * clamp(t / window.DUR, 0, 1), 6);
 
   ctx.direction = 'rtl';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#94a3b8';
   ctx.font = 'bold 24px "DejaVu Sans", Arial, sans-serif';
-  ctx.fillText('דיווח מבוסס על פרסומי וואלה ו-TheMarker · דצמבר 2026', 1840, H - 40);
+  ctx.fillText('מבוסס על דיווחי וואלה ו-TheMarker · דצמבר 2026', 1840, H - 38);
   ctx.restore();
 };
 
