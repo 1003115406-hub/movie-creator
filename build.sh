@@ -5,7 +5,6 @@ ROOT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 LIB="${LEMO_OPUSCAR_HOME:-$HOME/lemo-opuscar}"
 WORKERS="${WORKERS:-1}"
 
-# Load local .env if present (kept out of git)
 if [ -f "$ROOT_DIR/.env" ]; then
   set -a
   # shellcheck disable=SC1091
@@ -13,7 +12,6 @@ if [ -f "$ROOT_DIR/.env" ]; then
   set +a
 fi
 
-# Pick film name from argument, or default to the most recently modified film under films/
 FILM_NAME="${1:-}"
 if [ -z "$FILM_NAME" ]; then
   if [ -d "$ROOT_DIR/films" ]; then
@@ -31,7 +29,13 @@ if [ -z "$FILM_NAME" ] || [ ! -f "$ROOT_DIR/films/$FILM_NAME/index.html" ]; then
 fi
 
 PROJECT="$ROOT_DIR/films/$FILM_NAME"
-echo "=== Building film: $FILM_NAME ==="
+SIZE="${SIZE:-}"
+if [ -z "$SIZE" ] && [ -f "$PROJECT/SIZE" ]; then
+  SIZE="$(tr -d '[:space:]' < "$PROJECT/SIZE")"
+fi
+SIZE="${SIZE:-1920x1080}"
+
+echo "=== Building film: $FILM_NAME ($SIZE) ==="
 
 [ -d "$LIB/.bin" ] && export PATH="$LIB/.bin:$PATH"
 
@@ -41,11 +45,9 @@ if [ ! -d "$LIB/core/render" ] || [ ! -x "$LIB/.venv/bin/python" ] || [ ! -d "$L
   [ -d "$LIB/.bin" ] && export PATH="$LIB/.bin:$PATH"
 fi
 
-# Ensure edge-tts is available even in previously initialized .venv
 "$LIB/.venv/bin/python" -c "import edge_tts" 2>/dev/null || \
   "$LIB/.venv/bin/python" -m pip install --quiet --disable-pip-version-check edge-tts
 
-# Auto-detect PLAYWRIGHT_CHROME if chromium-headless-shell is not present
 if [ -z "${PLAYWRIGHT_CHROME:-}" ]; then
   if [ -f "$LIB/.playwright-chrome" ]; then
     export PLAYWRIGHT_CHROME="$(cat "$LIB/.playwright-chrome")"
@@ -70,10 +72,10 @@ echo "-> [1/4] Generating soundtrack, SFX and voiceover (out/mix.wav)..."
 PYTHONPATH="$LIB" "$LIB/.venv/bin/python" "$PROJECT/mix.py" "$PROJECT/out/mix.wav"
 
 echo "-> [2/4] Running text readability check (readcheck.mjs)..."
-(cd "$LIB" && node core/render/readcheck.mjs "$PROJECT")
+(cd "$LIB" && node core/render/readcheck.mjs "$PROJECT" --size "$SIZE")
 
-echo "-> [3/4] Rendering 1080p 24fps video (out/video.mp4)..."
-(cd "$LIB" && node core/render/video.mjs "$PROJECT" --fps 24 --workers "$WORKERS" --out "$PROJECT/out/video.mp4")
+echo "-> [3/4] Rendering $SIZE 24fps video (out/video.mp4)..."
+(cd "$LIB" && node core/render/video.mjs "$PROJECT" --size "$SIZE" --fps 24 --workers "$WORKERS" --out "$PROJECT/out/video.mp4")
 
 echo "-> [4/4] Muxing video + audio into out/film.mp4..."
 FF_MAJOR=$(ffmpeg -version 2>/dev/null | sed -n '1s/^ffmpeg version n\{0,1\}\([0-9][0-9]*\)\..*/\1/p' || echo "0")
