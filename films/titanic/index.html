@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>RMS Titanic - 9:16 Vertical - Lemo-Opuscar</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #040b16;
+    }
+    canvas {
+      display: block;
+      width: 1080px;
+      height: 1920px;
+    }
+  </style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script type="module">
+import {
+  clamp, lerp, seg, eo, mulberry, env
+} from '/core/lib.js';
+
+const W = 1080, H = 1920;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+window.DUR = 38;
+
+const ACTS = [
+  { id: 'a1', t0: 0.3,  t1: 7.5,  tag: 'APRIL 1912',      title: 'RMS TITANIC',            sub: '269 meters long · Engineered to be "unsinkable"',       col: '#38bdf8' },
+  { id: 'a2', t0: 7.5,  t1: 15.5, tag: 'THE DESIGN',      title: '16 COMPARTMENTS',        sub: 'Built to stay afloat with up to 4 compartments flooded', col: '#fbbf24' },
+  { id: 'a3', t0: 15.5, t1: 24.5, tag: '23:40 · APR 14',  title: 'THE ICEBERG',            sub: 'A 90-meter gash breaches 6 forward compartments',        col: '#f43f5e' },
+  { id: 'a4', t0: 24.5, t1: 32.5, tag: 'THE FATAL FLAW',  title: 'SPILLING OVERHEAD',      sub: 'Bulkheads stopped below E-Deck — water spilled over',    col: '#fb923c' },
+  { id: 'a5', t0: 32.5, t1: 38.0, tag: 'LEGACY · 1914',   title: 'SOLAS SAFETY',           sub: 'Lifeboats for all · 24/7 radio · International Ice Patrol', col: '#34d399' },
+];
+
+const rand = mulberry(1912);
+const STARS = Array.from({ length: 120 }, () => ({
+  x: rand() * W,
+  y: rand() * 1050,
+  r: 0.8 + rand() * 1.8,
+  p: rand() * Math.PI * 2,
+}));
+const SMOKE = Array.from({ length: 18 }, (_, i) => ({
+  f: i % 3, // Only first 3 funnels emitted coal smoke (4th was a dummy/vent)
+  u: rand(),
+  r: 12 + rand() * 16,
+}));
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawTitanic(cx, cy, t, pitchDeg, sinkY, cutawayAmt, floodCount) {
+  ctx.save();
+  ctx.translate(cx, cy + sinkY);
+  ctx.rotate((pitchDeg * Math.PI) / 180);
+
+  // 4 Iconic Funnels (tilted slightly aft)
+  const funnelXs = [-190, -70, 50, 170];
+  funnelXs.forEach((fx, idx) => {
+    ctx.save();
+    ctx.translate(fx, -108);
+    ctx.rotate(0.06);
+    ctx.fillStyle = '#d97706';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.fillRect(-16, -68, 32, 68);
+    ctx.strokeRect(-16, -68, 32, 68);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-16, -68, 32, 18);
+    ctx.restore();
+  });
+
+  // Coal smoke from first 3 funnels (while floating)
+  if (sinkY < 160) {
+    for (const s of SMOKE) {
+      const fx = funnelXs[s.f];
+      const p = (s.u + t * 0.35) % 1;
+      const sx = fx - p * 180;
+      const sy = -182 - p * 95 + Math.sin(t * 2 + s.u * 6) * 8;
+      ctx.fillStyle = `rgba(148, 163, 184, ${(0.35 * (1 - p)).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, s.r * (0.6 + p * 1.1), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // White Superstructure Decks
+  ctx.fillStyle = '#f8fafc';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3;
+  roundRect(-270, -108, 520, 44, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  // Warm cabin porthole lights
+  ctx.fillStyle = '#fde047';
+  for (let px = -245; px <= 220; px += 28) {
+    ctx.fillRect(px, -96, 12, 10);
+  }
+
+  // Main Black Steel Hull
+  ctx.fillStyle = '#1e293b';
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(-360, -64); // Stern left
+  ctx.lineTo(390, -64);  // Bow right
+  ctx.lineTo(340, 48);
+  ctx.lineTo(-330, 48);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Red anti-fouling lower hull stripe
+  ctx.fillStyle = '#991b1b';
+  ctx.beginPath();
+  ctx.moveTo(-340, 22);
+  ctx.lineTo(355, 22);
+  ctx.lineTo(340, 48);
+  ctx.lineTo(-330, 48);
+  ctx.closePath();
+  ctx.fill();
+
+  // Cutaway X-Ray: 16 Watertight Compartments!
+  if (cutawayAmt > 0.02) {
+    ctx.save();
+    ctx.globalAlpha = cutawayAmt;
+    const compStart = -310, compEnd = 330;
+    const cw = (compEnd - compStart) / 16;
+
+    for (let i = 0; i < 16; i++) {
+      const x = compStart + i * cw;
+      const isFlooded = i >= (16 - floodCount);
+      ctx.fillStyle = isFlooded ? 'rgba(56, 189, 248, 0.72)' : 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(x + 2, -56, cw - 4, 96);
+
+      // Bulkhead wall (notice it stops below the top deck!)
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x, -42);
+      ctx.lineTo(x, 42);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function drawIceberg(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  // Visible tip above waterline
+  ctx.fillStyle = '#e0f2fe';
+  ctx.strokeStyle = '#bae6fd';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-55, 0);
+  ctx.lineTo(-20, -110);
+  ctx.lineTo(35, -80);
+  ctx.lineTo(65, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // 90% submerged jagged mass below waterline!
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.38)';
+  ctx.strokeStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.moveTo(-55, 0);
+  ctx.lineTo(-105, 130);
+  ctx.lineTo(-30, 260);
+  ctx.lineTo(50, 220);
+  ctx.lineTo(100, 95);
+  ctx.lineTo(65, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+window.TEXTS = function activeTexts(t) {
+  const list = [];
+  for (const a of ACTS) {
+    if (t >= a.t0 + 0.2 && t <= a.t1 - 0.2) {
+      list.push({ id: `${a.id}-t`, text: a.title, x0: 60, y0: 110, x1: 1020, y1: 210 });
+      list.push({ id: `${a.id}-s`, text: a.sub,   x0: 60, y0: 220, x1: 1020, y1: 310 });
+    }
+  }
+  return list;
+};
+
+window.render = function render(t) {
+  // 1. Night Atlantic Sky
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#020617');
+  sky.addColorStop(0.55, '#0b1930');
+  sky.addColorStop(0.56, '#082f49');
+  sky.addColorStop(1, '#020b14');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // Twinkling stars
+  for (const s of STARS) {
+    const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.8 + s.p));
+    ctx.fillStyle = `rgba(226, 232, 240, ${a.toFixed(2)})`;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 2. Top Editorial Card (y = 56..350)
+  let active = ACTS[0];
+  for (const a of ACTS) {
+    if (t >= a.t0 && t < a.t1) active = a;
+  }
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.strokeStyle = active.col;
+  ctx.lineWidth = 3.5;
+  roundRect(54, 56, W - 108, 290, 26);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = active.col;
+  roundRect(88, 86, 280, 44, 12);
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#040b16';
+  ctx.font = 'bold 24px "DejaVu Sans Mono", monospace';
+  ctx.fillText(active.tag, 228, 109);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 54px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(active.title, 88, 185);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 30px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(active.sub, 88, 265);
+  ctx.restore();
+
+  // 3. Ship & Iceberg Stage (waterline at y = 1060)
+  const WATER_Y = 1060;
+  const cutawayAmt = t >= 7.5 ? eo(seg(t, 7.5, 9.0)) : 0;
+  let floodCount = 0;
+  if (t >= 18.5 && t < 24.5) {
+    floodCount = Math.round(lerp(0, 6, eo(seg(t, 18.5, 22.5))));
+  } else if (t >= 24.5) {
+    floodCount = Math.round(lerp(6, 12, eo(seg(t, 24.5, 32.0))));
+  }
+
+  const pitchDeg = t < 24.5 ? 0 : lerp(0, 26, eo(seg(t, 24.5, 32.5)));
+  const sinkY = t < 24.5 ? 0 : t < 32.5 ? lerp(0, 95, eo(seg(t, 24.5, 32.5))) : lerp(95, 340, eo(seg(t, 32.5, 37.5)));
+
+  // Iceberg appears at 15.5s -> 24.5s
+  if (t >= 15.5 && t < 26.0) {
+    const ix = lerp(1180, 840, eo(seg(t, 15.5, 19.0)));
+    const fade = 1 - eo(seg(t, 24.5, 26.0));
+    ctx.save();
+    ctx.globalAlpha = fade;
+    drawIceberg(ix, WATER_Y);
+    ctx.restore();
+  }
+
+  // Draw Titanic
+  drawTitanic(470, WATER_Y - 12, t, pitchDeg, sinkY, cutawayAmt, floodCount);
+
+  // Foreground Animated Ocean Waves (covers lower hull as it sinks!)
+  ctx.save();
+  ctx.fillStyle = 'rgba(8, 47, 73, 0.86)';
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  ctx.lineTo(0, WATER_Y);
+  for (let x = 0; x <= W; x += 24) {
+    ctx.lineTo(x, WATER_Y + Math.sin(x * 0.02 + t * 3.5) * 8);
+  }
+  ctx.lineTo(W, H);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 4. Bottom Vertical Telemetry & Timeline Cards (y = 1440..1860)
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+  ctx.lineWidth = 2.5;
+  roundRect(54, 1440, W - 108, 420, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  ACTS.forEach((a, idx) => {
+    const cy = 1475 + idx * 62;
+    const isActive = t >= a.t0 && t < a.t1;
+    ctx.fillStyle = isActive ? a.col : 'rgba(30, 41, 59, 0.7)';
+    roundRect(84, cy, W - 168, 50, 12);
+    ctx.fill();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isActive ? '#040b16' : '#cbd5e1';
+    ctx.font = 'bold 24px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText(`${a.tag}  —  ${a.title}`, 110, cy + 26);
+  });
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 22px "DejaVu Sans Mono", monospace';
+  ctx.fillText(`FLOODED COMPARTMENTS: ${floodCount} / 16   |   FORMAT: 1080x1920`, 84, 1810);
+
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+  roundRect(84, 1830, W - 168, 12, 6);
+  ctx.fill();
+  ctx.fillStyle = active.col;
+  roundRect(84, 1830, (W - 168) * clamp(t / window.DUR, 0, 1), 12, 6);
+  ctx.fill();
+  ctx.restore();
+};
+
+window.READY = true;
+</script>
+</body>
+</html>
