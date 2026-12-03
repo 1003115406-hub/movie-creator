@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>כיצד עפות ציפורים? - Lemo-Opuscar</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #061322;
+    }
+    canvas {
+      display: block;
+      width: 1920px;
+      height: 1080px;
+    }
+  </style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+import {
+  clamp, lerp, seg, eo, mulberry, env
+} from '/core/lib.js';
+
+const W = 1920, H = 1080;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+window.DUR = 38;
+
+const ACTS = [
+  { id: 'a1', t0: 0.3,  t1: 7.5,  title: 'כיצד עפות ציפורים?',              sub: 'ארבעת כוחות התעופה: עילוי, דחף, משקל וגרר',           col: '#38bdf8' },
+  { id: 'a2', t0: 7.5,  t1: 16.5, title: '1. פרופיל הכנף והעילוי',          sub: 'אוויר מהיר מעל הכנף יוצר לחץ נמוך — ודוחף למעלה',      col: '#4ade80' },
+  { id: 'a3', t0: 16.5, t1: 26.0, title: '2. מכת הכנף: דחף וקיפול',         sub: 'מכה מטה דוחפת קדימה; בהרמה הכנף מתקפלת להקטנת גרר',    col: '#facc15' },
+  { id: 'a4', t0: 26.0, t1: 32.5, title: '3. עצמות חלולות וזנב להיגוי',     sub: 'שלד קל עם תומכות פנימיות + זנב שנפתח לבלימה ופנייה',   col: '#f472b6' },
+  { id: 'a5', t0: 32.5, t1: 38.0, title: '4. דאייה בזרמים תרמיים',         sub: 'אוויר חם עולה מאפשר לציפור לדאות בלי לנפנף',           col: '#fb923c' },
+];
+
+const rand = mulberry(404);
+const WIND_LINES = Array.from({ length: 24 }, (_, i) => ({
+  y: 120 + (i / 24) * 820,
+  spd: 280 + rand() * 180,
+  off: rand() * 900,
+}));
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawArrow(x1, y1, x2, y2, col, label = '') {
+  ctx.save();
+  ctx.strokeStyle = col;
+  ctx.fillStyle = col;
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+
+  const ang = Math.atan2(y2 - y1, x2 - x1);
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - 18 * Math.cos(ang - 0.45), y2 - 18 * Math.sin(ang - 0.45));
+  ctx.lineTo(x2 - 18 * Math.cos(ang + 0.45), y2 - 18 * Math.sin(ang + 0.45));
+  ctx.closePath();
+  ctx.fill();
+
+  if (label) {
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 24px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText(label, x2 + Math.cos(ang) * 38, y2 + Math.sin(ang) * 32);
+  }
+  ctx.restore();
+}
+
+function drawBird(cx, cy, wingPhase, scale = 1, showVectors = false, tailSpread = 0.2) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+
+  // Tail feathers (fan out for steering/braking)
+  ctx.fillStyle = '#334155';
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(-75, 4);
+  ctx.lineTo(-145, -24 * tailSpread - 12);
+  ctx.lineTo(-145, 24 * tailSpread + 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Bird Body
+  ctx.fillStyle = '#e2e8f0';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.ellipse(0, 8, 84, 30, -0.05, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Head & Beak
+  ctx.beginPath();
+  ctx.arc(82, -6, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath();
+  ctx.moveTo(102, -10); ctx.lineTo(132, -2); ctx.lineTo(102, 6); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath(); ctx.arc(88, -11, 4, 0, Math.PI * 2); ctx.fill();
+
+  // Animated Flapping Wing (wingPhase in [-1..1]: +1 up, -1 down)
+  const tipY = -wingPhase * 135;
+  const fold = wingPhase > 0 ? wingPhase * 0.4 : 0; // folds slightly on upstroke!
+  ctx.fillStyle = '#94a3b8';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(-18, 0);
+  ctx.quadraticCurveTo(10 - fold * 40, tipY * 0.65, -35 + fold * 45, tipY);
+  ctx.quadraticCurveTo(-55, tipY * 0.4, -45, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  if (showVectors) {
+    drawArrow(0, -45, 0, -175, '#4ade80', 'עילוי (Lift)');
+    drawArrow(0, 48, 0, 165, '#f43f5e', 'משקל');
+    drawArrow(95, 10, 225, 10, '#38bdf8', 'דחף');
+    drawArrow(-95, 10, -210, 10, '#fb923c', 'גרר');
+  }
+  ctx.restore();
+}
+
+function drawAirfoilScene(t) {
+  const cx = 500, cy = 540;
+  // Wind-tunnel streamlines flowing around curved airfoil
+  for (let i = -5; i <= 5; i++) {
+    const baseY = cy + i * 48;
+    const isTop = i < 0;
+    ctx.save();
+    ctx.strokeStyle = isTop ? 'rgba(56, 189, 248, 0.78)' : 'rgba(251, 191, 36, 0.68)';
+    ctx.lineWidth = isTop ? 3.5 : 3;
+    ctx.beginPath();
+    for (let x = 80; x <= 940; x += 18) {
+      const dx = (x - cx) / 210;
+      const deflect = Math.exp(-dx * dx) * (isTop ? -65 / (1 + Math.abs(i) * 0.4) : 25 / (1 + Math.abs(i) * 0.4));
+      const wave = Math.sin(x * 0.025 - t * (isTop ? 9 : 5.5) + i) * 3;
+      const py = baseY + deflect + wave;
+      if (x === 80) ctx.moveTo(x, py);
+      else ctx.lineTo(x, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Airfoil Cross-Section (curved top, flatter bottom)
+  ctx.save();
+  ctx.fillStyle = '#cbd5e1';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cx + 210, cy + 16);
+  ctx.quadraticCurveTo(cx + 60, cy - 115, cx - 210, cy + 18);
+  ctx.quadraticCurveTo(cx, cy + 28, cx + 210, cy + 16);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Pressure Labels & Lift Vector
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 26px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText('זרימה מהירה · לחץ נמוך', cx, cy - 125);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillText('זרימה איטית · לחץ גבוה', cx, cy + 115);
+
+  const liftGrow = eo(seg(t, 8.5, 11.0));
+  drawArrow(cx, cy - 30, cx, cy - 30 - 150 * liftGrow, '#4ade80', 'כוח עילוי');
+  ctx.restore();
+}
+
+function drawHollowBoneScene(t) {
+  const cx = 500, cy = 440;
+  // Hollow Bird Bone Cutaway with internal honeycomb struts
+  ctx.save();
+  ctx.fillStyle = '#fef3c7';
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 5;
+  roundRect(cx - 280, cy - 75, 560, 150, 55);
+  ctx.fill();
+  ctx.stroke();
+
+  // Hollow interior cavity
+  ctx.fillStyle = '#0f172a';
+  roundRect(cx - 240, cy - 48, 480, 96, 36);
+  ctx.fill();
+
+  // Honeycomb internal support struts
+  ctx.strokeStyle = '#fde68a';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  for (let x = cx - 220; x < cx + 210; x += 55) {
+    ctx.moveTo(x, cy - 46);
+    ctx.lineTo(x + 28, cy + 46);
+    ctx.lineTo(x + 56, cy - 46);
+  }
+  ctx.stroke();
+
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fde68a';
+  ctx.font = 'bold 28px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText('עצם חלולה עם תומכות — חזקה וקלה במיוחד', cx, cy - 108);
+
+  // Small steering bird below
+  const spread = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(t * 3));
+  drawBird(cx, 740, 0.15, 0.95, false, spread);
+  ctx.fillStyle = '#f472b6';
+  ctx.fillText('זנב נפתח להיגוי ובלימה', cx, 835);
+  ctx.restore();
+}
+
+window.TEXTS = function activeTexts(t) {
+  const list = [];
+  for (const a of ACTS) {
+    if (t >= a.t0 + 0.2 && t <= a.t1 - 0.2) {
+      list.push({ id: `${a.id}-t`, text: a.title, x0: 1030, y0: 140, x1: 1840, y1: 230 });
+      list.push({ id: `${a.id}-s`, text: a.sub,   x0: 1030, y0: 245, x1: 1840, y1: 340 });
+    }
+  }
+  return list;
+};
+
+window.render = function render(t) {
+  // Sky / Wind Tunnel Gradient
+  const bg = ctx.createRadialGradient(500, 500, 80, 600, 540, 1400);
+  bg.addColorStop(0, '#0f2947');
+  bg.addColorStop(1, '#050c17');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Flowing Wind Lines in left viewport
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(40, 40, 940, 1000);
+  ctx.clip();
+
+  for (const w of WIND_LINES) {
+    const wx = 980 - ((t * w.spd + w.off) % 1120);
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.22)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(wx, w.y);
+    ctx.lineTo(wx + 120, w.y);
+    ctx.stroke();
+  }
+
+  if (t < 7.5) {
+    // Act 1: Gliding bird with 4 force vectors
+    drawBird(500, 520 + Math.sin(t * 2.5) * 12, Math.sin(t * 6) * 0.35, 1.25, true, 0.2);
+  } else if (t < 16.5) {
+    // Act 2: Airfoil cross-section & Bernoulli streamlines
+    drawAirfoilScene(t);
+  } else if (t < 26.0) {
+    // Act 3: Downstroke vs Upstroke flapping cycle
+    const phase = Math.sin((t - 16.5) * 3.2);
+    const isDown = Math.cos((t - 16.5) * 3.2) < 0;
+    drawBird(500, 520 - phase * 18, phase, 1.35, false, 0.3);
+
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = isDown ? '#4ade80' : '#facc15';
+    ctx.font = 'bold 34px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText(isDown ? 'מכה מטה: עילוי + דחף קדימה!' : 'הרמה מעלה: כנף מתקפלת להקטנת גרר', 500, 820);
+  } else if (t < 32.5) {
+    // Act 4: Hollow bones & tail steering
+    drawHollowBoneScene(t);
+  } else {
+    // Act 5: Thermal soaring spirals
+    ctx.save();
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.45)';
+    ctx.lineWidth = 4;
+    for (let k = 0; k < 4; k++) {
+      const sy = 920 - ((t - 32.5) * 140 + k * 210) % 800;
+      ctx.beginPath();
+      ctx.ellipse(500, sy, 140 + k * 20, 35, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    drawBird(500, 420 + Math.sin(t * 2) * 18, 0.15, 1.3, false, 0.6);
+  }
+
+  ctx.restore(); // End left clip
+
+  // Right-Side Aerodynamics Panel
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+  ctx.lineWidth = 2.5;
+  roundRect(1010, 80, 850, 920, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  let active = ACTS[0];
+  for (const a of ACTS) {
+    if (t >= a.t0 && t < a.t1) active = a;
+  }
+
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = active.col;
+  ctx.font = 'bold 42px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(active.title, 1810, 180);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 25px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText(active.sub, 1810, 260);
+
+  ACTS.forEach((st, idx) => {
+    const cy = 340 + idx * 96;
+    const isActive = t >= st.t0 && t < st.t1;
+    ctx.fillStyle = isActive ? st.col : 'rgba(30, 41, 59, 0.7)';
+    ctx.strokeStyle = isActive ? '#ffffff' : 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = isActive ? 3 : 1.5;
+    roundRect(1055, cy, 760, 76, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = isActive ? '#050a12' : '#cbd5e1';
+    ctx.font = 'bold 28px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText(st.title, 1785, cy + 48);
+  });
+
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 23px "DejaVu Sans Mono", monospace';
+  ctx.fillText('STYLE: FLOW-FIELD WIND LINES x AERODYNAMIC CUTAWAY', 1060, 895);
+
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+  roundRect(1060, 922, 750, 12, 6);
+  ctx.fill();
+  ctx.fillStyle = active.col;
+  roundRect(1060, 922, 750 * clamp(t / window.DUR, 0, 1), 12, 6);
+  ctx.fill();
+  ctx.restore();
+};
+
+window.READY = true;
+</script>
+</body>
+</html>
